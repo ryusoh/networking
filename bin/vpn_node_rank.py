@@ -7,11 +7,12 @@ replies cannot mask real packet loss.
 
 Usage:
   vpn_node_rank.py [options] [host ...]
+  vpn_node_rank.py --country US
 
 When no hosts are given, discovers the active VPN service via `scutil --nc`
 and expands JustMySocks/Jamjams `c<N>s<M>.<domain>` sibling nodes
-(s1..s5, s801). Runs probes in parallel (~3 s total), without disconnecting
-or modifying the active VPN.
+(s1..s5, s801). Runs probes in parallel (~3 s total) and looks up each
+node's Country (City) via ip-api.com without disconnecting the active VPN.
 
 Exit codes:
   0 = active node (or best explicit host) has packet loss below --loss-warn
@@ -22,15 +23,18 @@ Exit codes:
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import ipaddress
+import json
 import re
 import shutil
 import socket
 import subprocess
 import sys
+from urllib.request import Request, urlopen
 
 DEFAULT_CANARY = "223.5.5.5"
 DEFAULT_SIBLING_SUFFIXES = ("s1", "s2", "s3", "s4", "s5", "s801")
 TUNNEL_IF_PREFIXES = ("utun", "tun", "ppp", "ipsec", "lo")
+GEO_BATCH_URL = "http://ip-api.com/batch?fields=status,countryCode,city,query"
 
 _CONNECTED_RE = re.compile(
     r'^\*\s+\(Connected\)\s+([0-9A-Fa-f-]+)\s+.*?"([^"]+)"'
@@ -151,6 +155,61 @@ def parse_ping_output(text):
     }
 
 
+def parse_country_filter(raw):
+    """Parse comma-separated ISO country codes (e.g. 'US,CA') into a frozenset."""
+    if not raw:
+        return None
+    codes = {part.strip().upper() for part in raw.split(",") if part.strip()}
+    return frozenset(codes) if codes else None
+
+
+def lookup_geo_batch(ips, timeout=6):
+    """Resolve countryCode + city for multiple IPs via a single ip-api.com POST.
+
+    Returns {ip: {"country": str, "city": str}}. Returns {} on network error so
+    geolocation failures never block ranking.
+    """
+    unique_ips = sorted({ip for ip in ips if ip})
+    if not unique_ips:
+        return {}
+    req = Request(
+        GEO_BATCH_URL,
+        data=json.dumps(unique_ips).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            items = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return {}
+    out = {}
+    for item in items if isinstance(items, list) else []:
+        if item.get("status") == "success" and item.get("query"):
+            out[item["query"]] = {
+                "country": (item.get("countryCode") or "").upper(),
+                "city": item.get("city") or "",
+            }
+    return out
+
+
+def format_geo(geo):
+    """Format a geo dict as 'US (Los Angeles)' or '-' when unavailable."""
+    if not geo or not geo.get("country"):
+        return "-"
+    if geo.get("city"):
+        return "%s (%s)" % (geo["country"], geo["city"])
+    return geo["country"]
+
+
+def matches_country(result, allowed_countries):
+    """True if allowed_countries is unset or result's country is allowed."""
+    if not allowed_countries:
+        return True
+    country = (result.get("geo") or {}).get("country")
+    return bool(country and country.upper() in allowed_countries)
+
+
 def classify_result(result, loss_warn=5.0):
     """Label one probe result as clean / minor-loss / degraded / unreachable."""
     if result.get("error") or result["rx"] == 0 or result["loss"] >= 100.0:
@@ -162,11 +221,12 @@ def classify_result(result, loss_warn=5.0):
     return "clean"
 
 
-def rank_results(results):
-    """Sort probe results best-first: lowest loss, then lowest avg RTT."""
+def rank_results(results, allowed_countries=None):
+    """Sort probe results best-first: matching country, lowest loss, lowest RTT."""
     return sorted(
         results,
         key=lambda r: (
+            0 if matches_country(r, allowed_countries) else 1,
             1 if r.get("error") else 0,
             r["loss"],
             r["avg_ms"] if r["avg_ms"] is not None else float("inf"),
@@ -277,7 +337,9 @@ def probe_host(host, iface, count=10, interval=0.2, timeout=5):
     return parsed
 
 
-def format_row(result, active_target=None, loss_warn=5.0):
+def format_row(
+    result, active_target=None, loss_warn=5.0, allowed_countries=None, show_geo=True
+):
     """Render one benchmark result as an aligned summary line."""
     is_active = bool(
         active_target
@@ -288,12 +350,16 @@ def format_row(result, active_target=None, loss_warn=5.0):
     )
     marker = "*" if is_active else " "
     status = classify_result(result, loss_warn=loss_warn)
+    if allowed_countries and not matches_country(result, allowed_countries):
+        status = "%s, wrong-region" % status
     ip_str = result.get("ip") or "-"
+    geo_col = "  %-18s" % format_geo(result.get("geo")) if show_geo else ""
     if result.get("error"):
-        return "%s %-30s %-15s  FAIL (%s)" % (
+        return "%s %-30s %-15s%s  FAIL (%s)" % (
             marker,
             result["host"],
             ip_str,
+            geo_col,
             result["error"],
         )
     if result["avg_ms"] is not None:
@@ -304,10 +370,11 @@ def format_row(result, active_target=None, loss_warn=5.0):
         )
     else:
         rtt_str = "-"
-    return "%s %-30s %-15s  %5.1f%% loss  %-20s  [%s]" % (
+    return "%s %-30s %-15s%s  %5.1f%% loss  %-20s  [%s]" % (
         marker,
         result["host"],
         ip_str,
+        geo_col,
         result["loss"],
         rtt_str,
         status,
@@ -323,9 +390,71 @@ def _find_active_result(ranked, active_name, active_ip):
     return None
 
 
-def _print_verdict(ranked, canary_res, active_name, active_ip, loss_warn):
+def _region_label(allowed_countries):
+    return "/".join(sorted(allowed_countries)) if allowed_countries else ""
+
+
+def _node_tag(result):
+    country = (result.get("geo") or {}).get("country")
+    return "%s (%s)" % (result["host"], country) if country else result["host"]
+
+
+def _verdict_no_active(best, loss_warn, allowed_countries):
+    region = _region_label(allowed_countries)
+    prefix = "best %s node" % region if region else "best node"
+    if classify_result(best, loss_warn) in ("clean", "minor-loss"):
+        print(
+            "verdict: %s is %s (%.1f%% loss, %.0f ms avg)."
+            % (prefix, _node_tag(best), best["loss"], best["avg_ms"] or 0.0)
+        )
+        return 0
+    scope = " in %s" % region if region else ""
+    print(
+        "verdict: no clean node found%s (best: %s at %.1f%% loss)."
+        % (scope, _node_tag(best), best["loss"])
+    )
+    return 1
+
+
+def _verdict_active_issue(active, reason, best, loss_warn, allowed_countries):
+    best_ok = best is not None and classify_result(best, loss_warn) in (
+        "clean",
+        "minor-loss",
+    )
+    if best_ok and best["host"] != active["host"]:
+        print(
+            "verdict: active node %s %s — switch to %s (%.1f%% loss, %.0f ms avg)."
+            % (
+                _node_tag(active),
+                reason,
+                _node_tag(best),
+                best["loss"],
+                best["avg_ms"] or 0.0,
+            )
+        )
+        return 1
+    region = _region_label(allowed_countries)
+    scope = " %s" % region if region else ""
+    extra = (
+        " (best%s: %s at %.1f%% loss)" % (scope, _node_tag(best), best["loss"])
+        if best is not None and best["host"] != active["host"]
+        else ""
+    )
+    print(
+        "verdict: active node %s %s and no clean%s sibling was found%s."
+        % (_node_tag(active), reason, scope, extra)
+    )
+    return 1
+
+
+def _print_verdict(
+    ranked, canary_res, active_name, active_ip, loss_warn, allowed_countries=None
+):
     print()
-    if canary_res and classify_result(canary_res, loss_warn) in ("degraded", "unreachable"):
+    if canary_res and classify_result(canary_res, loss_warn) in (
+        "degraded",
+        "unreachable",
+    ):
         print(
             "verdict: local ISP/Wi-Fi baseline (%s) shows %.1f%% loss — "
             "fix local network before blaming VPN nodes."
@@ -333,47 +462,34 @@ def _print_verdict(ranked, canary_res, active_name, active_ip, loss_warn):
         )
         return 1
 
-    best = ranked[0]
-    best_status = classify_result(best, loss_warn)
+    eligible = [r for r in ranked if matches_country(r, allowed_countries)]
+    best = eligible[0] if eligible else None
     active = _find_active_result(ranked, active_name, active_ip)
-    if active is None:
-        if best_status in ("clean", "minor-loss"):
-            print(
-                "verdict: best node is %s (%.1f%% loss, %.0f ms avg)."
-                % (best["host"], best["loss"], best["avg_ms"] or 0.0)
-            )
-            return 0
-        print("verdict: all tested nodes are degraded or unreachable.")
+    if best is None:
+        print(
+            "verdict: no tested node matched --country %s."
+            % _region_label(allowed_countries)
+        )
         return 1
+    if active is None:
+        return _verdict_no_active(best, loss_warn, allowed_countries)
 
     active_status = classify_result(active, loss_warn)
+    if not matches_country(active, allowed_countries):
+        reason = "is outside --country %s" % _region_label(allowed_countries)
+        return _verdict_active_issue(
+            active, reason, best, loss_warn, allowed_countries
+        )
     if active_status in ("clean", "minor-loss"):
         print(
             "verdict: active node %s is healthy (%.1f%% loss, %.0f ms avg)."
-            % (active["host"], active["loss"], active["avg_ms"] or 0.0)
+            % (_node_tag(active), active["loss"], active["avg_ms"] or 0.0)
         )
         return 0
-
-    if best["host"] != active["host"] and best_status in ("clean", "minor-loss"):
-        print(
-            "verdict: active node %s is %s (%.1f%% loss) — switch to %s "
-            "(%.1f%% loss, %.0f ms avg)."
-            % (
-                active["host"],
-                active_status,
-                active["loss"],
-                best["host"],
-                best["loss"],
-                best["avg_ms"] or 0.0,
-            )
-        )
-        return 1
-
-    print(
-        "verdict: active node %s is %s (%.1f%% loss) and no clean sibling "
-        "was found." % (active["host"], active_status, active["loss"])
+    reason = "is %s (%.1f%% loss)" % (active_status, active["loss"])
+    return _verdict_active_issue(
+        active, reason, best, loss_warn, allowed_countries
     )
-    return 1
 
 
 def build_parser():
@@ -390,11 +506,32 @@ def build_parser():
         "--canary", default=DEFAULT_CANARY, help="local ISP canary IP"
     )
     parser.add_argument(
+        "--country",
+        default=None,
+        help="comma-separated ISO country codes to require (e.g. US or US,CA)",
+    )
+    parser.add_argument(
+        "--no-geo",
+        action="store_true",
+        help="skip IP geolocation lookup",
+    )
+    parser.add_argument(
         "--no-siblings",
         action="store_true",
         help="only test the active VPN server without sibling expansion",
     )
     return parser
+
+
+def _attach_geo(raw_results, enabled):
+    """Attach ip-api.com geo dicts onto resolved probe results in place."""
+    if not enabled:
+        return
+    geo_map = lookup_geo_batch([r.get("ip") for r in raw_results if r.get("ip")])
+    for res in raw_results:
+        ip = res.get("ip")
+        if ip and ip in geo_map:
+            res["geo"] = geo_map[ip]
 
 
 def _run_probes(hosts, canary, iface, args):
@@ -412,28 +549,56 @@ def _run_probes(hosts, canary, iface, args):
     return canary_res, raw_results
 
 
-def _print_table(raw_results, active_name, active_ip, loss_warn):
+def _print_table(
+    raw_results, active_name, active_ip, loss_warn, allowed_countries, show_geo
+):
     """Sort and print benchmark rows; return the ranked list."""
     resolved = [r for r in raw_results if not r.get("error")]
     failed = [r for r in raw_results if r.get("error")]
-    ranked = rank_results(resolved) if resolved else rank_results(failed)
+    ranked = (
+        rank_results(resolved, allowed_countries=allowed_countries)
+        if resolved
+        else rank_results(failed, allowed_countries=allowed_countries)
+    )
 
     active_marker = (
         active_name if any(r["host"] == active_name for r in ranked) else active_ip
     )
     for res in ranked:
-        print(format_row(res, active_target=active_marker, loss_warn=loss_warn))
+        print(
+            format_row(
+                res,
+                active_target=active_marker,
+                loss_warn=loss_warn,
+                allowed_countries=allowed_countries,
+                show_geo=show_geo,
+            )
+        )
     if resolved:
         for res in failed:
             if not res["error"].startswith("dns:"):
                 print(
-                    format_row(res, active_target=active_marker, loss_warn=loss_warn)
+                    format_row(
+                        res,
+                        active_target=active_marker,
+                        loss_warn=loss_warn,
+                        allowed_countries=allowed_countries,
+                        show_geo=show_geo,
+                    )
                 )
     return ranked
 
 
 def main(argv):
     args = build_parser().parse_args(argv[1:])
+    allowed_countries = parse_country_filter(args.country)
+    if allowed_countries and args.no_geo:
+        print(
+            "vpn_node_rank: --country requires geolocation (do not combine with --no-geo).",
+            file=sys.stderr,
+        )
+        return 2
+
     iface = args.iface or detect_physical_iface()
     active_name, active_ip = detect_active_vpn()
 
@@ -447,23 +612,41 @@ def main(argv):
         )
         return 2
 
+    region_note = (
+        ", country=%s" % _region_label(allowed_countries) if allowed_countries else ""
+    )
     print(
-        "== VPN upstream node rank (iface: %s, %d pings each, bypassing utun) =="
-        % (iface or "default", args.count)
+        "== VPN upstream node rank (iface: %s, %d pings each, bypassing utun%s) =="
+        % (iface or "default", args.count, region_note)
     )
     if active_name or active_ip:
         print("active VPN: %s (%s)" % (active_name or "-", active_ip or "-"))
 
     canary_res, raw_results = _run_probes(hosts, args.canary, iface, args)
+    _attach_geo(raw_results, enabled=not args.no_geo)
     if canary_res:
         print(
             "ISP canary: %s"
-            % format_row(canary_res, loss_warn=args.loss_warn).strip()
+            % format_row(canary_res, loss_warn=args.loss_warn, show_geo=False).strip()
         )
     print()
 
-    ranked = _print_table(raw_results, active_name, active_ip, args.loss_warn)
-    return _print_verdict(ranked, canary_res, active_name, active_ip, args.loss_warn)
+    ranked = _print_table(
+        raw_results,
+        active_name,
+        active_ip,
+        args.loss_warn,
+        allowed_countries,
+        show_geo=not args.no_geo,
+    )
+    return _print_verdict(
+        ranked,
+        canary_res,
+        active_name,
+        active_ip,
+        args.loss_warn,
+        allowed_countries=allowed_countries,
+    )
 
 
 if __name__ == "__main__":

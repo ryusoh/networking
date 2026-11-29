@@ -143,12 +143,123 @@ def test_main_recommends_clean_sibling_when_active_degraded(monkeypatch, capsys)
         "c62s801.portablesubmarines.com": {"host": "c62s801.portablesubmarines.com", "ip": None, "tx": 0, "rx": 0, "loss": 100.0, "min_ms": None, "avg_ms": None, "max_ms": None, "error": "dns: nodename"},
     }
     monkeypatch.setattr(vnr, "probe_host", lambda h, *_a, **_kw: fake[h])
+    monkeypatch.setattr(vnr, "lookup_geo_batch", lambda ips, **_kw: {})
 
     rc = vnr.main(["vpn_node_rank.py"])
     out = capsys.readouterr().out
     assert rc == 1
     assert "switch to c62s5.portablesubmarines.com" in out
     assert "* c62s2.portablesubmarines.com" in out
+
+
+def test_main_country_filter_skips_non_us_and_picks_clean_us(monkeypatch, capsys):
+    monkeypatch.setattr(vnr, "detect_physical_iface", lambda: "en0")
+    monkeypatch.setattr(
+        vnr,
+        "detect_active_vpn",
+        lambda: ("c62s2.portablesubmarines.com", "144.34.180.123"),
+    )
+    fake = {
+        "223.5.5.5": {"host": "223.5.5.5", "ip": "223.5.5.5", "tx": 10, "rx": 10, "loss": 0.0, "min_ms": 8.0, "avg_ms": 17.0, "max_ms": 30.0, "error": None},
+        "c62s1.portablesubmarines.com": {"host": "c62s1.portablesubmarines.com", "ip": "95.163.196.228", "tx": 10, "rx": 10, "loss": 0.0, "min_ms": 200.0, "avg_ms": 210.0, "max_ms": 225.0, "error": None},
+        "c62s2.portablesubmarines.com": {"host": "c62s2.portablesubmarines.com", "ip": "144.34.180.123", "tx": 10, "rx": 8, "loss": 20.0, "min_ms": 220.0, "avg_ms": 230.0, "max_ms": 252.0, "error": None},
+        "c62s3.portablesubmarines.com": {"host": "c62s3.portablesubmarines.com", "ip": "144.168.59.96", "tx": 10, "rx": 6, "loss": 40.0, "min_ms": 188.0, "avg_ms": 224.0, "max_ms": 303.0, "error": None},
+        "c62s4.portablesubmarines.com": {"host": "c62s4.portablesubmarines.com", "ip": "23.106.128.134", "tx": 10, "rx": 10, "loss": 0.0, "min_ms": 85.0, "avg_ms": 94.0, "max_ms": 110.0, "error": None},
+        "c62s5.portablesubmarines.com": {"host": "c62s5.portablesubmarines.com", "ip": "104.193.9.150", "tx": 10, "rx": 10, "loss": 0.0, "min_ms": 149.0, "avg_ms": 158.0, "max_ms": 216.0, "error": None},
+        "c62s801.portablesubmarines.com": {"host": "c62s801.portablesubmarines.com", "ip": "176.122.136.83", "tx": 10, "rx": 8, "loss": 20.0, "min_ms": 220.0, "avg_ms": 230.0, "max_ms": 250.0, "error": None},
+    }
+    geos = {
+        "95.163.196.228": {"country": "US", "city": "Los Angeles"},
+        "144.34.180.123": {"country": "US", "city": "Los Angeles"},
+        "144.168.59.96": {"country": "US", "city": "Los Angeles"},
+        "23.106.128.134": {"country": "JP", "city": "Osaka"},
+        "104.193.9.150": {"country": "NL", "city": "Amsterdam"},
+        "176.122.136.83": {"country": "US", "city": "Los Angeles"},
+    }
+    monkeypatch.setattr(vnr, "probe_host", lambda h, *_a, **_kw: dict(fake[h]))
+    monkeypatch.setattr(vnr, "lookup_geo_batch", lambda ips, **_kw: geos)
+
+    rc = vnr.main(["vpn_node_rank.py", "--country", "US"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "NL (Amsterdam)" in out
+    assert "JP (Osaka)" in out
+    assert "wrong-region" in out
+    assert "switch to c62s1.portablesubmarines.com (US)" in out
+
+
+def test_main_country_filter_warns_when_active_in_wrong_country(monkeypatch, capsys):
+    monkeypatch.setattr(vnr, "detect_physical_iface", lambda: "en0")
+    monkeypatch.setattr(
+        vnr,
+        "detect_active_vpn",
+        lambda: ("c62s5.portablesubmarines.com", "104.193.9.150"),
+    )
+    fake = {
+        "223.5.5.5": {"host": "223.5.5.5", "ip": "223.5.5.5", "tx": 10, "rx": 10, "loss": 0.0, "min_ms": 8.0, "avg_ms": 17.0, "max_ms": 30.0, "error": None},
+        "c62s1.portablesubmarines.com": {"host": "c62s1.portablesubmarines.com", "ip": "95.163.196.228", "tx": 10, "rx": 10, "loss": 0.0, "min_ms": 200.0, "avg_ms": 210.0, "max_ms": 225.0, "error": None},
+        "c62s2.portablesubmarines.com": {"host": "c62s2.portablesubmarines.com", "ip": "144.34.180.123", "tx": 10, "rx": 8, "loss": 20.0, "min_ms": 220.0, "avg_ms": 230.0, "max_ms": 252.0, "error": None},
+        "c62s3.portablesubmarines.com": {"host": "c62s3.portablesubmarines.com", "ip": "144.168.59.96", "tx": 10, "rx": 8, "loss": 20.0, "min_ms": 220.0, "avg_ms": 230.0, "max_ms": 252.0, "error": None},
+        "c62s4.portablesubmarines.com": {"host": "c62s4.portablesubmarines.com", "ip": "23.106.128.134", "tx": 10, "rx": 10, "loss": 0.0, "min_ms": 85.0, "avg_ms": 94.0, "max_ms": 110.0, "error": None},
+        "c62s5.portablesubmarines.com": {"host": "c62s5.portablesubmarines.com", "ip": "104.193.9.150", "tx": 10, "rx": 10, "loss": 0.0, "min_ms": 149.0, "avg_ms": 158.0, "max_ms": 216.0, "error": None},
+        "c62s801.portablesubmarines.com": {"host": "c62s801.portablesubmarines.com", "ip": "176.122.136.83", "tx": 10, "rx": 8, "loss": 20.0, "min_ms": 220.0, "avg_ms": 230.0, "max_ms": 250.0, "error": None},
+    }
+    geos = {
+        "95.163.196.228": {"country": "US", "city": "Los Angeles"},
+        "144.34.180.123": {"country": "US", "city": "Los Angeles"},
+        "144.168.59.96": {"country": "US", "city": "Los Angeles"},
+        "23.106.128.134": {"country": "JP", "city": "Osaka"},
+        "104.193.9.150": {"country": "NL", "city": "Amsterdam"},
+        "176.122.136.83": {"country": "US", "city": "Los Angeles"},
+    }
+    monkeypatch.setattr(vnr, "probe_host", lambda h, *_a, **_kw: dict(fake[h]))
+    monkeypatch.setattr(vnr, "lookup_geo_batch", lambda ips, **_kw: geos)
+
+    rc = vnr.main(["vpn_node_rank.py", "--country", "US"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "is outside --country US" in out
+    assert "switch to c62s1.portablesubmarines.com (US)" in out
+
+
+def test_main_country_filter_reports_when_all_us_degraded(monkeypatch, capsys):
+    monkeypatch.setattr(vnr, "detect_physical_iface", lambda: "en0")
+    monkeypatch.setattr(
+        vnr,
+        "detect_active_vpn",
+        lambda: ("c62s2.portablesubmarines.com", "144.34.180.123"),
+    )
+    fake = {
+        "223.5.5.5": {"host": "223.5.5.5", "ip": "223.5.5.5", "tx": 10, "rx": 10, "loss": 0.0, "min_ms": 8.0, "avg_ms": 17.0, "max_ms": 30.0, "error": None},
+        "c62s1.portablesubmarines.com": {"host": "c62s1.portablesubmarines.com", "ip": "95.163.196.228", "tx": 10, "rx": 9, "loss": 10.0, "min_ms": 200.0, "avg_ms": 210.0, "max_ms": 225.0, "error": None},
+        "c62s2.portablesubmarines.com": {"host": "c62s2.portablesubmarines.com", "ip": "144.34.180.123", "tx": 10, "rx": 8, "loss": 20.0, "min_ms": 220.0, "avg_ms": 230.0, "max_ms": 252.0, "error": None},
+        "c62s3.portablesubmarines.com": {"host": "c62s3.portablesubmarines.com", "ip": "144.168.59.96", "tx": 10, "rx": 6, "loss": 40.0, "min_ms": 188.0, "avg_ms": 224.0, "max_ms": 303.0, "error": None},
+        "c62s4.portablesubmarines.com": {"host": "c62s4.portablesubmarines.com", "ip": "23.106.128.134", "tx": 10, "rx": 10, "loss": 0.0, "min_ms": 85.0, "avg_ms": 94.0, "max_ms": 110.0, "error": None},
+        "c62s5.portablesubmarines.com": {"host": "c62s5.portablesubmarines.com", "ip": "104.193.9.150", "tx": 10, "rx": 10, "loss": 0.0, "min_ms": 149.0, "avg_ms": 158.0, "max_ms": 216.0, "error": None},
+        "c62s801.portablesubmarines.com": {"host": "c62s801.portablesubmarines.com", "ip": "176.122.136.83", "tx": 10, "rx": 8, "loss": 20.0, "min_ms": 220.0, "avg_ms": 230.0, "max_ms": 250.0, "error": None},
+    }
+    geos = {
+        "95.163.196.228": {"country": "US", "city": "Los Angeles"},
+        "144.34.180.123": {"country": "US", "city": "Los Angeles"},
+        "144.168.59.96": {"country": "US", "city": "Los Angeles"},
+        "23.106.128.134": {"country": "JP", "city": "Osaka"},
+        "104.193.9.150": {"country": "NL", "city": "Amsterdam"},
+        "176.122.136.83": {"country": "US", "city": "Los Angeles"},
+    }
+    monkeypatch.setattr(vnr, "probe_host", lambda h, *_a, **_kw: dict(fake[h]))
+    monkeypatch.setattr(vnr, "lookup_geo_batch", lambda ips, **_kw: geos)
+
+    rc = vnr.main(["vpn_node_rank.py", "--country", "US"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "no clean US sibling was found" in out
+    assert "switch to c62s5" not in out
+
+
+def test_main_rejects_country_with_no_geo(capsys):
+    rc = vnr.main(["vpn_node_rank.py", "--country", "US", "--no-geo"])
+    assert rc == 2
+    assert "--country requires geolocation" in capsys.readouterr().err
 
 
 def test_main_exits_zero_when_active_healthy(monkeypatch, capsys):
@@ -173,6 +284,7 @@ def test_main_exits_zero_when_active_healthy(monkeypatch, capsys):
             "error": None,
         },
     )
+    monkeypatch.setattr(vnr, "lookup_geo_batch", lambda ips, **_kw: {})
     rc = vnr.main(["vpn_node_rank.py", "--no-siblings"])
     out = capsys.readouterr().out
     assert rc == 0
@@ -197,6 +309,7 @@ def test_main_blames_local_isp_when_canary_degraded(monkeypatch, capsys):
             "error": None,
         },
     )
+    monkeypatch.setattr(vnr, "lookup_geo_batch", lambda ips, **_kw: {})
     rc = vnr.main(["vpn_node_rank.py", "example.com"])
     out = capsys.readouterr().out
     assert rc == 1
