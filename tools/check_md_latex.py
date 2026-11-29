@@ -9,6 +9,14 @@ GitHub's GFM math parser (cmark-gfm) silently fails to render math when:
 3. ``^*`` inside inline ``$...$`` or display ``$$...$$`` math is paired by
    CommonMark as italic ``*...*`` emphasis, turning ``$f^*$ ... $f^*$`` into
    ``$f^$ ... $f^$``. Writing ``f^{\\ast}`` avoids ``*`` completely.
+4. ``\\_`` inside inline ``$...$`` (e.g. Prettier escaping ``_`` inside bold
+   ``**...**``, or ``\\text{snake_case}`` unescaped by CommonMark).
+5. Unescaped ``_`` inside ``\\text{...}`` (or ``\\mathrm{...}`` / ``\\operatorname{...}``)
+   breaking KaTeX text mode.
+6. CommonMark ``_`` emphasis pairing (e.g. ``}_i`` paired with ``E_{``) across or
+   within inline ``$...$`` math spans in a paragraph.
+7. Inline ``$...$`` inside ``**bold**`` spans, where Prettier and Markdown
+   renderers escape or break LaTeX underscores inside bold emphasis.
 
 Fenced code blocks and inline code spans are left untouched.
 Stdlib only (AGENTS.md non-negotiable #6: no new dependencies).
@@ -18,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import string
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -48,7 +57,21 @@ CARET_STAR_RE = re.compile(r"\^(?:\{\*|\*)")
 INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)*?\1")
 HEADING_OR_RULE_RE = re.compile(r"^\s*(?:#{1,6}\s|[-*_]{3,}\s*$)")
 LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
-UNFIXABLE_CODES = ("unmatched-display-math", "indented-display-math")
+TEXT_CMD_RE = re.compile(r"\\(?:text|mathrm|operatorname|mathbf|mathit)\{")
+BOLD_SPAN_RE = re.compile(
+    r"(?<!\*)\*\*(?!\s)(?:(?!(?<!\*)\*\*).)+?(?<!\s)\*\*(?!\*)", re.DOTALL
+)
+PUNCT_CHARS = frozenset(string.punctuation)
+UNFIXABLE_CODES = frozenset(
+    {
+        "unmatched-display-math",
+        "indented-display-math",
+        "escaped-underscore-in-math",
+        "text-underscore-in-math",
+        "emphasis-underscore-in-math",
+        "math-in-bold",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -177,6 +200,8 @@ def _find_inline_math_close(line: str, start: int) -> int:
         if ch == "\\":
             j += 2
             continue
+        if ch == "*" and j + 1 < n and line[j + 1] == "*":
+            return -1
         if ch == "$":
             if j + 1 < n and line[j + 1] == "$":
                 return -1
@@ -532,6 +557,224 @@ def _emit_multiline_block_at(
     return end_idx + 1
 
 
+def _display_math_line_flags(lines: list[str], fenced: list[bool]) -> list[bool]:
+    """Return a boolean mask marking lines inside $$...$$ display math blocks."""
+    flags = [False] * len(lines)
+    in_display = False
+    for idx, line in enumerate(lines):
+        if fenced[idx]:
+            continue
+        masked, _ = _mask_inline_code(line)
+        dd_count = len(DOUBLE_DOLLAR_RE.findall(masked))
+        if in_display:
+            flags[idx] = True
+            if dd_count % 2 == 1:
+                in_display = False
+        elif dd_count == 1:
+            flags[idx] = True
+            in_display = True
+        elif dd_count >= 2 and dd_count % 2 == 0:
+            flags[idx] = True
+    return flags
+
+
+def _has_text_mode_underscore(expr: str) -> bool:
+    """Return True if an unescaped _ appears inside \\text{...} or similar math text commands."""
+    for match in TEXT_CMD_RE.finditer(expr):
+        depth = 1
+        idx = match.end()
+        while idx < len(expr) and depth > 0:
+            ch = expr[idx]
+            if ch == "\\":
+                idx += 2
+                continue
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            elif ch == "_":
+                return True
+            idx += 1
+    return False
+
+
+def _char_at(text: str, idx: int) -> str:
+    """Return character at idx, or a space when out of bounds."""
+    if 0 <= idx < len(text):
+        return text[idx]
+    return " "
+
+
+def _underscore_flanking(text: str, idx: int) -> tuple[bool, bool]:
+    """Return (can_open, can_close) per CommonMark underscore emphasis rules."""
+    prev_ch = _char_at(text, idx - 1)
+    next_ch = _char_at(text, idx + 1)
+    prev_ws, next_ws = prev_ch.isspace(), next_ch.isspace()
+    prev_p, next_p = prev_ch in PUNCT_CHARS, next_ch in PUNCT_CHARS
+    left = (not next_ws) and (not next_p or prev_ws or prev_p)
+    right = (not prev_ws) and (not prev_p or next_ws or next_p)
+    return left and (not right or prev_p), right and (not left or next_p)
+
+
+def _text_underscore_violation(path: Path, line_no: int) -> LatexViolation:
+    """Build a text-underscore-in-math violation."""
+    return LatexViolation(
+        path=path,
+        line_no=line_no,
+        code="text-underscore-in-math",
+        message="unescaped _ inside \\text{...} breaks KaTeX; use camelCase or backticks",
+    )
+
+
+def _scan_inline_math_underscores(
+    container_lines: list[tuple[int, str]], path: Path, violations: list[LatexViolation]
+) -> tuple[str, list[bool]]:
+    """Build inline math character mask for joined container lines and check \\_ / \\text{_}."""
+    joined = "\n".join(ln for _, ln in container_lines)
+    math_mask = [False] * len(joined)
+    offset = 0
+    for line_no, masked in container_lines:
+        for start, end in _find_inline_math_spans(masked):
+            for k in range(start, end + 1):
+                math_mask[offset + k] = True
+            _check_inline_math_span(masked[start + 1 : end], line_no, path, violations)
+        offset += len(masked) + 1
+    return joined, math_mask
+
+
+def _check_inline_math_span(
+    inner: str, line_no: int, path: Path, violations: list[LatexViolation]
+) -> None:
+    """Check one inline $...$ body for \\_ and unescaped _ inside \\text{...}."""
+    if r"\_" in inner:
+        violations.append(
+            LatexViolation(
+                path=path,
+                line_no=line_no,
+                code="escaped-underscore-in-math",
+                message=(
+                    "avoid \\_ in inline math (move $...$ outside **bold** or avoid "
+                    "snake_case inside \\text{...})"
+                ),
+            )
+        )
+    if _has_text_mode_underscore(inner):
+        violations.append(_text_underscore_violation(path, line_no))
+
+
+def _check_emphasis_underscores(
+    joined: str,
+    math_mask: list[bool],
+    start_line: int,
+    path: Path,
+    violations: list[LatexViolation],
+) -> None:
+    """Flag CommonMark _ emphasis pairs that touch an inline math span."""
+    openers: list[int] = []
+    for idx, ch in enumerate(joined):
+        if ch != "_" or (idx > 0 and joined[idx - 1] == "\\"):
+            continue
+        can_open, can_close = _underscore_flanking(joined, idx)
+        if can_close and openers:
+            opener_idx = openers.pop()
+            if math_mask[opener_idx] or math_mask[idx]:
+                lno = start_line + joined[:opener_idx].count("\n")
+                violations.append(
+                    LatexViolation(
+                        path=path,
+                        line_no=lno,
+                        code="emphasis-underscore-in-math",
+                        message=(
+                            "CommonMark pairs _ inside inline math as <em>; avoid }_x or }_{ "
+                            "(e.g. write E_{\\text{name}, i} instead of E_{\\text{name}_i})"
+                        ),
+                    )
+                )
+        elif can_open:
+            openers.append(idx)
+
+
+def _check_bold_inline_math(
+    joined: str, start_line: int, path: Path, violations: list[LatexViolation]
+) -> None:
+    """Flag inline $...$ spans wrapped inside **bold** emphasis."""
+    for bold_match in BOLD_SPAN_RE.finditer(joined):
+        bold_inner = bold_match.group(0)[2:-2].replace("\n", " ")
+        if _find_inline_math_spans(bold_inner):
+            lno = start_line + joined[: bold_match.start()].count("\n")
+            violations.append(
+                LatexViolation(
+                    path=path,
+                    line_no=lno,
+                    code="math-in-bold",
+                    message=(
+                        "move inline $...$ outside **bold** so Prettier and renderers "
+                        "do not mangle math"
+                    ),
+                )
+            )
+
+
+def _check_inline_container(
+    container_lines: list[tuple[int, str]], path: Path, violations: list[LatexViolation]
+) -> None:
+    """Check one inline container (paragraph or table cell) for math formatting issues."""
+    joined, math_mask = _scan_inline_math_underscores(container_lines, path, violations)
+    start_line = container_lines[0][0]
+    _check_emphasis_underscores(joined, math_mask, start_line, path, violations)
+    _check_bold_inline_math(joined, start_line, path, violations)
+
+
+def _flush_para(
+    para: list[tuple[int, str]], path: Path, violations: list[LatexViolation]
+) -> None:
+    """Check accumulated paragraph lines and clear the buffer."""
+    if para:
+        _check_inline_container(para, path, violations)
+        para.clear()
+
+
+def _check_table_row_underscores(
+    body: str, line_no: int, path: Path, violations: list[LatexViolation]
+) -> None:
+    """Check each non-empty pipe-table cell independently for inline math underscores."""
+    for cell in body.split("|"):
+        if cell.strip():
+            _check_inline_container([(line_no, cell)], path, violations)
+
+
+def _check_math_underscores(
+    lines: list[str], path: Path, violations: list[LatexViolation]
+) -> None:
+    """Scan normalized lines for CommonMark _ mangling and \\_ / \\text{_} inside math."""
+    fenced = _fenced_line_flags(lines)
+    display_math = _display_math_line_flags(lines, fenced)
+    para: list[tuple[int, str]] = []
+
+    for idx, line in enumerate(lines):
+        if fenced[idx]:
+            _flush_para(para, path, violations)
+            continue
+        if display_math[idx]:
+            _flush_para(para, path, violations)
+            if _has_text_mode_underscore(line):
+                violations.append(_text_underscore_violation(path, idx + 1))
+            continue
+        masked, _ = _mask_inline_code(line)
+        _, body = _split_container_prefix(masked)
+        if not body.strip():
+            _flush_para(para, path, violations)
+            continue
+        if body.lstrip().startswith("|"):
+            _flush_para(para, path, violations)
+            _check_table_row_underscores(body, idx + 1, path, violations)
+            continue
+        if HEADING_OR_RULE_RE.match(body) or LIST_ITEM_RE.match(body):
+            _flush_para(para, path, violations)
+        para.append((idx + 1, masked))
+    _flush_para(para, path, violations)
+
+
 def check_text(text: str, path: Path) -> tuple[str, list[LatexViolation]]:
     """Check Markdown text for LaTeX formatting errors and return (fixed_text, violations)."""
     has_trailing_nl = text.endswith("\n")
@@ -562,6 +805,8 @@ def check_text(text: str, path: Path) -> tuple[str, list[LatexViolation]]:
         else:
             out.append(_fix_inline_caret_star(lines[idx], idx + 1, path, violations))
             idx += 1
+
+    _check_math_underscores(out, path, violations)
 
     fixed_text = "\n".join(out)
     if has_trailing_nl and fixed_text:
