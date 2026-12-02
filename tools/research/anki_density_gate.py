@@ -270,6 +270,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Force recomputation of deck baseline cache",
     )
+    parser.add_argument(
+        "--mode",
+        choices=("auto", "live", "staged"),
+        default="auto",
+        help="Baseline note fetch mode (auto tries AnkiConnect then staged exports).",
+    )
     return parser.parse_args(argv)
 
 
@@ -329,6 +335,7 @@ def main(argv: list[str] | None = None) -> int:
     baseline = compute_baseline(
         deck="金融",
         k=10,
+        mode=args.mode,
         cache_path=args.baseline,
         force_recompute=args.rebuild_baseline,
     )

@@ -1654,3 +1654,73 @@ def test_anki_connect_checker_new_actions_invoke_expected_payloads(monkeypatch):
         ("suspend", {"cards": [1, 2]}),
         ("addTags", {"notes": [3], "tags": "superseded"}),
     ]
+
+
+def test_urlopen_ankiconnect_bypasses_proxy_and_honors_mocks(monkeypatch):
+    """urlopen_ankiconnect uses the proxy-free opener by default and delegates when mocked."""
+    import urllib.request
+    from tools.research import anki_generator
+
+    req = urllib.request.Request("http://127.0.0.1:8765", data=b"{}")
+    calls: list[tuple[str, float]] = []
+
+    class DummyOpener:
+        def open(self, r, timeout=5.0):
+            calls.append(("opener", timeout))
+            return "from-opener"
+
+    monkeypatch.setattr(anki_generator, "_NO_PROXY_OPENER", DummyOpener())
+    monkeypatch.setattr(anki_generator, "_STDLIB_URLOPEN", urllib.request.urlopen)
+    assert anki_generator.urlopen_ankiconnect(req, timeout=2.5) == "from-opener"
+    assert calls == [("opener", 2.5)]
+
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda r, timeout=5.0: ("from-mock", timeout),
+    )
+    assert anki_generator.urlopen_ankiconnect(req, timeout=3.0) == ("from-mock", 3.0)
+
+
+def test_auto_launch_runs_for_import_update_and_supersede(monkeypatch, tmp_path: Path):
+    """import_reviewed_cards, update_reviewed_cards, and supersede_notes forward auto_launch."""
+    from tools.research import anki_generator
+
+    seen_flags: list[bool] = []
+
+    def fake_ensure(auto_launch: bool, checker: AnkiConnectChecker) -> None:
+        seen_flags.append(auto_launch)
+
+    monkeypatch.setattr(anki_generator, "_ensure_anki_running", fake_ensure)
+    monkeypatch.setattr(AnkiConnectChecker, "is_available", lambda self: False)
+
+    cards_file = _write_update_cards(tmp_path, [_update_card()])
+    cov = tmp_path / "cov.json"
+    review = tmp_path / "review.jsonl"
+
+    assert (
+        import_reviewed_cards(
+            "金融",
+            cov,
+            cards_path=cards_file,
+            tsv_path=tmp_path / "missing.txt",
+            review_path=review,
+            verdicts_path=tmp_path / "missing_v.jsonl",
+            auto_launch=True,
+        )
+        == 1
+    )
+    assert (
+        anki_generator.update_reviewed_cards(
+            "金融",
+            cov,
+            cards_path=cards_file,
+            tsv_path=tmp_path / "missing.txt",
+            review_path=review,
+            verdicts_path=tmp_path / "missing_v.jsonl",
+            auto_launch=True,
+        )
+        == 1
+    )
+    assert anki_generator.supersede_notes([1], "金融", review_path=review, auto_launch=True) == 1
+    assert seen_flags == [True, True, True]

@@ -211,3 +211,28 @@ def test_default_paths_anchor_to_repo_root():
     assert DEFAULT_VERDICTS_PATH == research_dir / "anki_density_verdicts.jsonl"
     for path in (DEFAULT_CARDS_PATH, DEFAULT_CANDIDATES_PATH, DEFAULT_VERDICTS_PATH):
         assert path.is_absolute()
+
+
+def test_cli_mode_flag_passed_to_compute_baseline(tmp_path: Path, monkeypatch):
+    """CLI forwards --mode (defaulting to auto) into compute_baseline."""
+    seen_modes: list[str] = []
+    baseline = _make_dummy_baseline(mean_density=0.2)
+
+    def fake_compute_baseline(**kwargs):
+        seen_modes.append(kwargs["mode"])
+        return baseline
+
+    monkeypatch.setattr("tools.research.anki_density_gate.compute_baseline", fake_compute_baseline)
+
+    cards_path = tmp_path / "cards.jsonl"
+    cards_path.write_text(
+        json.dumps({"chunk_id": "c1", "front": "test", "back": "test body", "tags": ["cs"]}) + "\n",
+        encoding="utf-8",
+    )
+    out_path = tmp_path / "verdicts.jsonl"
+
+    assert main(["--cards", str(cards_path), "--output", str(out_path), "--report-only"]) == 0
+    assert main(
+        ["--cards", str(cards_path), "--output", str(out_path), "--report-only", "--mode", "staged"]
+    ) == 0
+    assert seen_modes == ["auto", "staged"]

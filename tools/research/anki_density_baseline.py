@@ -13,6 +13,7 @@ import json
 from dataclasses import asdict, dataclass
 import os
 from pathlib import Path
+import sys
 import urllib.request
 import zlib
 from typing import Any
@@ -25,6 +26,7 @@ from tools.research.anki_density import (
     normalize_text,
     tokenize,
 )
+from tools.research.anki_generator import urlopen_ankiconnect
 from tools.research.anki_graph_bridge import ANKI_REPO_ROOT, AnkiGraphBridge
 
 DEFAULT_BASELINE_CACHE_PATH = (
@@ -144,7 +146,7 @@ def _fetch_notes_info_from_anki(needed_nids: list[int], anki_connect_url: str) -
         headers={"Content-Type": "application/json"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=5.0) as resp:
+        with urlopen_ankiconnect(req, timeout=5.0) as resp:
             resp_data = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
         raise RuntimeError(
@@ -232,7 +234,8 @@ def fetch_note_texts(
 ) -> dict[str, dict[str, str]]:
     """Fetch note front and back HTML texts for given GUIDs.
 
-    Supports 'live' (AnkiConnect + notes.json.gz map) and 'staged' (R2 collection export).
+    Supports 'live' (AnkiConnect + notes.json.gz map), 'staged' (R2 collection export),
+    and 'auto' (tries 'live' and falls back to 'staged' on RuntimeError).
     Raises RuntimeError if required files are missing or notes cannot be retrieved.
     """
     if not guids:
@@ -240,10 +243,15 @@ def fetch_note_texts(
 
     if mode == "live":
         return _fetch_live_notes(guids, repo_root, anki_connect_url)
-    elif mode == "staged":
+    if mode == "staged":
         return _fetch_staged_notes(guids, repo_root)
-    else:
-        raise ValueError(f"Invalid mode '{mode}', expected 'live' or 'staged'")
+    if mode == "auto":
+        try:
+            return _fetch_live_notes(guids, repo_root, anki_connect_url)
+        except RuntimeError as err:
+            sys.stderr.write(f"Warning: live AnkiConnect baseline fetch failed ({err}); falling back to staged exports\n")
+            return _fetch_staged_notes(guids, repo_root)
+    raise ValueError(f"Invalid mode '{mode}', expected 'live', 'staged', or 'auto'")
 
 
 def _is_single_cjk_char(token: str) -> bool:

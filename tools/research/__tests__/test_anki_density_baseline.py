@@ -167,3 +167,19 @@ def test_compute_baseline_caching(tmp_path: Path):
         deck="金融", k=2, mode="staged", repo_root=repo, cache_path=cache_path
     )
     assert baseline3.graph_hash != baseline1.graph_hash
+
+
+def test_fetch_note_texts_auto_falls_back_to_staged(tmp_path: Path, monkeypatch, capsys):
+    """In auto mode, fetch_note_texts warns and falls back to staged exports when AnkiConnect fails."""
+    import urllib.request
+
+    repo = _setup_mock_anki_repo(tmp_path)
+
+    def _boom(*args, **kwargs):
+        raise OSError("AnkiConnect unreachable")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _boom)
+
+    texts = fetch_note_texts(["guid_1"], mode="auto", repo_root=repo)
+    assert "Portfolio Variance" in texts["guid_1"]["front"]
+    assert "falling back to staged exports" in capsys.readouterr().err

@@ -773,6 +773,17 @@ class SQLiteInspector:
                 os.unlink(tmp_path)
 
 
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+_STDLIB_URLOPEN = urllib.request.urlopen
+
+
+def urlopen_ankiconnect(req: urllib.request.Request, timeout: float = 5.0) -> Any:
+    """Send an AnkiConnect HTTP request bypassing system/env proxies while honoring urlopen mocks."""
+    if urllib.request.urlopen is not _STDLIB_URLOPEN:
+        return urllib.request.urlopen(req, timeout=timeout)
+    return _NO_PROXY_OPENER.open(req, timeout=timeout)
+
+
 class AnkiConnectChecker:
     """Checker for active AnkiConnect REST API endpoints (http://127.0.0.1:8765)."""
 
@@ -787,7 +798,7 @@ class AnkiConnectChecker:
                 data=json.dumps({"action": "version", "version": 6}).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
             )
-            with urllib.request.urlopen(req, timeout=1.0) as resp:
+            with urlopen_ankiconnect(req, timeout=1.0) as resp:
                 res = json.loads(resp.read().decode("utf-8"))
                 return res.get("error") is None
         except Exception:
@@ -808,7 +819,7 @@ class AnkiConnectChecker:
                 req = urllib.request.Request(
                     self.url, data=payload, headers={"Content-Type": "application/json"}
                 )
-                with urllib.request.urlopen(req, timeout=1.0) as resp:
+                with urlopen_ankiconnect(req, timeout=1.0) as resp:
                     res = json.loads(resp.read().decode("utf-8"))
                     note_ids = res.get("result", [])
                     if note_ids:
@@ -827,7 +838,7 @@ class AnkiConnectChecker:
             data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req, timeout=5.0) as resp:
+        with urlopen_ankiconnect(req, timeout=5.0) as resp:
             res = json.loads(resp.read().decode("utf-8"))
             if res.get("error"):
                 raise RuntimeError(f"AnkiConnect error: {res['error']}")
@@ -894,7 +905,7 @@ class AnkiConnectChecker:
         req = urllib.request.Request(
             self.url, data=payload, headers={"Content-Type": "application/json"}
         )
-        with urllib.request.urlopen(req, timeout=5.0) as resp:
+        with urlopen_ankiconnect(req, timeout=5.0) as resp:
             res = json.loads(resp.read().decode("utf-8"))
             if res.get("error"):
                 raise RuntimeError(f"AnkiConnect error: {res['error']}")
@@ -1170,10 +1181,11 @@ def _apply_density_gate_verdicts(
 
 
 def _import_cards_to_anki(
-    cards: list[dict[str, Any]], deck_name: str
+    cards: list[dict[str, Any]], deck_name: str, auto_launch: bool = False
 ) -> tuple[list[AnkiCard], list[int | None], int]:
     """Convert cards to AnkiCard objects and add them to AnkiConnect."""
     checker = AnkiConnectChecker()
+    _ensure_anki_running(auto_launch, checker)
     if not checker.is_available():
         print("AnkiConnect is not reachable. Open Anki (with AnkiConnect installed) and retry.")
         return [], [], 1
@@ -1239,6 +1251,7 @@ def import_reviewed_cards(
     review_path: Path = DEFAULT_REVIEW_PATH,
     verdicts_path: Path = DEFAULT_VERDICTS_PATH,
     force: bool = False,
+    auto_launch: bool = False,
 ) -> int:
     """Import the human/LLM-reviewed cards JSONL via AnkiConnect.
 
@@ -1262,7 +1275,7 @@ def import_reviewed_cards(
         print("No cards accepted by density gate for import.")
         return 0
 
-    anki_cards, note_ids, err_code = _import_cards_to_anki(cards, deck_name)
+    anki_cards, note_ids, err_code = _import_cards_to_anki(cards, deck_name, auto_launch=auto_launch)
     if err_code != 0:
         return err_code
 
@@ -1456,6 +1469,7 @@ def update_reviewed_cards(
     review_path: Path = DEFAULT_REVIEW_PATH,
     verdicts_path: Path = DEFAULT_VERDICTS_PATH,
     force: bool = False,
+    auto_launch: bool = False,
 ) -> int:
     """Update previously imported notes in place from a revised cards JSONL.
 
@@ -1479,6 +1493,7 @@ def update_reviewed_cards(
         return 0
 
     checker = AnkiConnectChecker()
+    _ensure_anki_running(auto_launch, checker)
     if not checker.is_available():
         print("AnkiConnect is not reachable. Open Anki (with AnkiConnect installed) and retry.")
         return 1
@@ -1517,6 +1532,7 @@ def supersede_notes(
     deck_name: str,
     review_path: Path = DEFAULT_REVIEW_PATH,
     checker: AnkiConnectChecker | None = None,
+    auto_launch: bool = False,
 ) -> int:
     """Suspend the cards of falsified notes and tag the notes ``superseded``.
 
@@ -1524,6 +1540,7 @@ def supersede_notes(
     reported and skipped. Each superseded note is appended to the review log.
     """
     checker = checker or AnkiConnectChecker()
+    _ensure_anki_running(auto_launch, checker)
     if not checker.is_available():
         print("AnkiConnect is not reachable. Open Anki (with AnkiConnect installed) and retry.")
         return 1
@@ -1869,6 +1886,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             review_path=Path(args.review_path).resolve(),
             verdicts_path=Path(args.verdicts).resolve(),
             force=args.force,
+            auto_launch=args.auto_launch,
         )
 
     if args.update_reviewed:
@@ -1880,11 +1898,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             review_path=Path(args.review_path).resolve(),
             verdicts_path=Path(args.verdicts).resolve(),
             force=args.force,
+            auto_launch=args.auto_launch,
         )
 
     if args.supersede_notes:
         return supersede_notes(
-            args.supersede_notes, args.deck, review_path=Path(args.review_path).resolve()
+            args.supersede_notes,
+            args.deck,
+            review_path=Path(args.review_path).resolve(),
+            auto_launch=args.auto_launch,
         )
 
     if args.reject_chunk:

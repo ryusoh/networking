@@ -8,7 +8,7 @@ Therefore, a guid->nid mapping lookup is required when querying by note GUID.
 import json
 import urllib.request
 import pytest
-from tools.research.anki_generator import AnkiConnectChecker
+from tools.research.anki_generator import AnkiConnectChecker, urlopen_ankiconnect
 
 
 def is_anki_running() -> bool:
@@ -27,7 +27,7 @@ def test_anki_connect_notes_info_schema():
         url, data=find_payload, headers={"Content-Type": "application/json"}
     )
     try:
-        with urllib.request.urlopen(req, timeout=5.0) as resp:
+        with urlopen_ankiconnect(req, timeout=5.0) as resp:
             find_res = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
         pytest.skip(f"AnkiConnect request timed out or failed: {e}")
@@ -41,7 +41,7 @@ def test_anki_connect_notes_info_schema():
             url, data=find_payload_all, headers={"Content-Type": "application/json"}
         )
         try:
-            with urllib.request.urlopen(req_all, timeout=5.0) as resp_all:
+            with urlopen_ankiconnect(req_all, timeout=5.0) as resp_all:
                 note_ids = json.loads(resp_all.read().decode("utf-8")).get("result", [])
         except Exception as e:
             pytest.skip(f"AnkiConnect request timed out or failed: {e}")
@@ -56,7 +56,7 @@ def test_anki_connect_notes_info_schema():
         url, data=info_payload, headers={"Content-Type": "application/json"}
     )
     try:
-        with urllib.request.urlopen(info_req, timeout=5.0) as resp:
+        with urlopen_ankiconnect(info_req, timeout=5.0) as resp:
             info_res = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
         pytest.skip(f"AnkiConnect request timed out or failed: {e}")
