@@ -1504,3 +1504,153 @@ def test_update_refuses_validator_flagged_card(monkeypatch, tmp_path: Path):
     coverage = _write_update_coverage(tmp_path, {"status": "imported", "note_id": 1})
 
     assert _run_update(coverage, cards_file, tmp_path) == 2
+
+
+def _basic_note_info(note_id: int, tags: list[str]) -> list[dict[str, Any]]:
+    return [
+        {
+            "noteId": note_id,
+            "fields": {"Front": {"value": "old"}, "Back": {"value": "old"}},
+            "tags": tags,
+            "cards": [note_id * 10],
+        }
+    ]
+
+
+def test_update_explicit_note_id_preserves_existing_tags(monkeypatch, tmp_path: Path):
+    """A card with an explicit note_id refines that Basic note and keeps its tags."""
+    import json
+
+    calls: list[tuple[int, str, str, list[str]]] = []
+    monkeypatch.setattr(AnkiConnectChecker, "is_available", lambda self: True)
+    monkeypatch.setattr(
+        AnkiConnectChecker, "notes_info", lambda self, ids: _basic_note_info(ids[0], ["legacy", "research"])
+    )
+    monkeypatch.setattr(
+        AnkiConnectChecker,
+        "update_note_fields",
+        lambda self, nid, front, back, tags: calls.append((nid, front, back, tags)),
+    )
+
+    card = {**_update_card("fund/docs/x.md:card-1"), "note_id": 777}
+    coverage = tmp_path / "cov.json"
+    cards_file = _write_update_cards(tmp_path, [card])
+
+    assert _run_update(coverage, cards_file, tmp_path) == 0
+    assert calls == [(777, _UPDATE_FRONT, _UPDATE_BACK, ["legacy", "research"])]
+
+    entry = json.loads(coverage.read_text(encoding="utf-8"))["visited_chunk_ids"]["fund/docs/x.md:card-1"]
+    assert entry["note_id"] == 777
+    assert "updated_at" in entry
+
+    calls.clear()
+    assert _run_update(coverage, cards_file, tmp_path) == 0
+    assert calls == []
+
+
+def test_update_explicit_note_id_missing_note_is_not_added(monkeypatch, tmp_path: Path, capsys):
+    def _boom(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("must neither update nor add a missing explicit note")
+
+    monkeypatch.setattr(AnkiConnectChecker, "is_available", lambda self: True)
+    monkeypatch.setattr(AnkiConnectChecker, "notes_info", lambda self, ids: [{}])
+    monkeypatch.setattr(AnkiConnectChecker, "update_note_fields", _boom)
+    monkeypatch.setattr(AnkiConnectChecker, "add_notes", _boom)
+
+    card = {**_update_card("fund/docs/x.md:card-1"), "note_id": 404}
+    cards_file = _write_update_cards(tmp_path, [card])
+
+    assert _run_update(tmp_path / "cov.json", cards_file, tmp_path) == 0
+    assert "note 404 not found in Anki" in capsys.readouterr().out
+
+
+def test_update_explicit_note_id_rejects_non_basic_note(monkeypatch, tmp_path: Path, capsys):
+    def _boom(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("cloze notes must not be rewritten")
+
+    monkeypatch.setattr(AnkiConnectChecker, "is_available", lambda self: True)
+    monkeypatch.setattr(
+        AnkiConnectChecker,
+        "notes_info",
+        lambda self, ids: [{"noteId": ids[0], "fields": {"Text": {"value": "{{c1::x}}"}}, "tags": []}],
+    )
+    monkeypatch.setattr(AnkiConnectChecker, "update_note_fields", _boom)
+
+    card = {**_update_card("fund/docs/x.md:card-1"), "note_id": 888}
+    cards_file = _write_update_cards(tmp_path, [card])
+
+    assert _run_update(tmp_path / "cov.json", cards_file, tmp_path) == 0
+    assert "not a Basic (Front/Back) note" in capsys.readouterr().out
+
+
+def _fake_supersede_checker(monkeypatch, deck_by_card: dict[int, str]):
+    calls: dict[str, list[Any]] = {"suspend": [], "tags": []}
+    monkeypatch.setattr(AnkiConnectChecker, "is_available", lambda self: True)
+    monkeypatch.setattr(
+        AnkiConnectChecker,
+        "notes_info",
+        lambda self, ids: [{"noteId": ids[0], "cards": [c for c in deck_by_card if c // 10 == ids[0]]}]
+        if any(c // 10 == ids[0] for c in deck_by_card)
+        else [],
+    )
+    monkeypatch.setattr(
+        AnkiConnectChecker,
+        "cards_info",
+        lambda self, ids: [{"cardId": c, "deckName": deck_by_card[c]} for c in ids],
+    )
+    monkeypatch.setattr(AnkiConnectChecker, "suspend_cards", lambda self, ids: calls["suspend"].append(ids))
+    monkeypatch.setattr(
+        AnkiConnectChecker, "add_tags", lambda self, nids, tags: calls["tags"].append((nids, tags))
+    )
+    return calls
+
+
+def test_supersede_notes_suspends_cards_and_tags(monkeypatch, tmp_path: Path):
+    import json
+
+    from tools.research.anki_generator import supersede_notes
+
+    calls = _fake_supersede_checker(monkeypatch, {50: "金融", 51: "金融", 60: "other"})
+    review = tmp_path / "review.jsonl"
+
+    assert supersede_notes([5, 6, 7], "金融", review_path=review) == 0
+    assert calls["suspend"] == [[50, 51]]
+    assert calls["tags"] == [([5], "superseded")]
+    log = [json.loads(line) for line in review.read_text(encoding="utf-8").splitlines()]
+    assert log[-1]["verdict"] == "supersede" and log[-1]["note_id"] == 5
+
+
+def test_supersede_notes_cli_flag(monkeypatch, tmp_path: Path):
+    from tools.research.anki_generator import main
+
+    calls = _fake_supersede_checker(monkeypatch, {90: "金融"})
+    ret = main(["--supersede-notes", "9", "--review-path", str(tmp_path / "review.jsonl")])
+    assert ret == 0
+    assert calls["tags"] == [([9], "superseded")]
+
+
+def test_supersede_notes_requires_ankiconnect(monkeypatch, tmp_path: Path, capsys):
+    from tools.research.anki_generator import supersede_notes
+
+    monkeypatch.setattr(AnkiConnectChecker, "is_available", lambda self: False)
+    assert supersede_notes([1], "金融", review_path=tmp_path / "review.jsonl") == 1
+    assert "AnkiConnect is not reachable" in capsys.readouterr().out
+
+
+def test_anki_connect_checker_new_actions_invoke_expected_payloads(monkeypatch):
+    sent: list[tuple[str, dict[str, Any] | None]] = []
+
+    def fake_invoke(self, action, params=None):
+        sent.append((action, params))
+        return None
+
+    monkeypatch.setattr(AnkiConnectChecker, "_invoke", fake_invoke)
+    checker = AnkiConnectChecker()
+    assert checker.cards_info([1, 2]) == []
+    checker.suspend_cards([1, 2])
+    checker.add_tags([3], "superseded")
+    assert sent == [
+        ("cardsInfo", {"cards": [1, 2]}),
+        ("suspend", {"cards": [1, 2]}),
+        ("addTags", {"notes": [3], "tags": "superseded"}),
+    ]

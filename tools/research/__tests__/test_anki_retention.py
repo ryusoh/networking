@@ -162,3 +162,98 @@ def test_main_cli(mock_graph_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys:
     data = json.loads(captured.out)
     assert len(data) == 1
     assert data[0]["label"] == "Paxos"
+
+
+def _write_gz(path: Path, payload: Any) -> None:
+    import gzip
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False)
+
+
+def _write_offline_exports(root: Path) -> None:
+    sep = "\x1f"
+    _write_gz(
+        root / "data" / "cloudflare" / "collection" / "notes.json.gz",
+        [
+            {"guid": "g1", "flds": f"<b>Paxos</b>{sep}back", "deck": "金融"},
+            {"guid": "g2", "flds": f"Vector Clocks{sep}back", "deck": "金融"},
+            {"guid": "g3", "flds": f"Raft{sep}back", "deck": "金融"},
+            {"guid": "g4", "flds": f"Other Deck Concept{sep}back", "deck": "言語日語"},
+            {"guid": "g5", "flds": "", "deck": "金融"},
+        ],
+    )
+    _write_gz(
+        root / "data" / "anki" / "notes.json.gz",
+        [{"id": 1, "guid": "g1"}, {"id": 2, "guid": "g2"}, {"id": 3, "guid": "g3"}, {"id": 5, "guid": "g5"}],
+    )
+    _write_gz(
+        root / "data" / "anki" / "cards.json.gz",
+        [
+            {"id": 11, "nid": 1, "reps": 10, "lapses": 3, "ivl": 15},
+            {"id": 12, "nid": 2, "reps": 8, "lapses": 0, "ivl": 30},
+            {"id": 13, "nid": 3, "reps": 4, "lapses": 2, "ivl": 5},
+            {"id": 15, "nid": 5, "reps": 1, "lapses": 1, "ivl": 1},
+        ],
+    )
+
+
+def _refuse_ankiconnect(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_invoke(self: AnkiConnectChecker, action: str, params: dict[str, Any] | None = None) -> Any:
+        raise RuntimeError("Connection refused")
+
+    monkeypatch.setattr(AnkiConnectChecker, "_invoke", fake_invoke)
+
+
+def test_offline_fallback_gaps_when_ankiconnect_is_down(
+    mock_graph_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _refuse_ankiconnect(monkeypatch)
+    _write_offline_exports(mock_graph_dir)
+
+    bridge = AnkiRetentionBridge(deck="金融", repo_root=mock_graph_dir)
+    gaps = bridge.get_retention_gaps(top_n=5, min_pagerank_quantile=0.50)
+
+    assert [g["label"] for g in gaps] == ["Paxos"]
+    assert gaps[0]["lapses"] == 3
+    assert gaps[0]["reps"] == 10
+    assert gaps[0]["max_ivl_days"] == 15
+    assert "Warning: AnkiRetentionBridge could not query AnkiConnect" in capsys.readouterr().err
+
+
+def test_offline_fallback_stable_hubs(mock_graph_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _refuse_ankiconnect(monkeypatch)
+    _write_offline_exports(mock_graph_dir)
+
+    bridge = AnkiRetentionBridge(deck="金融", repo_root=mock_graph_dir)
+    stable = bridge.get_stable_hubs(top_n=5, min_reps=5)
+
+    assert [s["label"] for s in stable] == ["Vector Clocks"]
+
+
+def test_offline_fallback_requires_all_exports(
+    mock_graph_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tools.research.anki_retention import _load_offline_review_data
+
+    _refuse_ankiconnect(monkeypatch)
+    _write_offline_exports(mock_graph_dir)
+    (mock_graph_dir / "data" / "anki" / "cards.json.gz").unlink()
+
+    assert _load_offline_review_data(mock_graph_dir, "金融") is None
+    bridge = AnkiRetentionBridge(deck="金融", repo_root=mock_graph_dir)
+    assert bridge.get_retention_gaps() == []
+
+
+def test_offline_fallback_tolerates_corrupt_exports(
+    mock_graph_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tools.research.anki_retention import _load_offline_review_data
+
+    _refuse_ankiconnect(monkeypatch)
+    _write_offline_exports(mock_graph_dir)
+    (mock_graph_dir / "data" / "anki" / "cards.json.gz").write_bytes(b"not gzip")
+
+    assert _load_offline_review_data(mock_graph_dir, "金融") is None
+    assert "could not read offline exports" in capsys.readouterr().err

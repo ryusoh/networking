@@ -8,6 +8,7 @@ Fails open if AnkiConnect or graph data is unavailable.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import re
 import sys
@@ -83,6 +84,58 @@ def _extract_front(fields: dict[str, Any]) -> str:
     return ""
 
 
+FIELD_SEP = "\x1f"
+
+
+def _read_json_gz(path: Path) -> Any:
+    with gzip.open(path, "rt", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _offline_paths(repo_root: Path) -> tuple[Path, Path, Path]:
+    return (
+        repo_root / "data" / "cloudflare" / "collection" / "notes.json.gz",
+        repo_root / "data" / "anki" / "notes.json.gz",
+        repo_root / "data" / "anki" / "cards.json.gz",
+    )
+
+
+def _join_offline_review_data(
+    fields_path: Path, ids_path: Path, cards_path: Path, deck: str
+) -> dict[str, list[dict[str, Any]]]:
+    fronts = {
+        n["guid"]: _normalize_text(str(n.get("flds") or "").split(FIELD_SEP)[0])
+        for n in _read_json_gz(fields_path)
+        if n.get("deck") == deck
+    }
+    nid_to_front = {
+        n["id"]: fronts[n["guid"]]
+        for n in _read_json_gz(ids_path)
+        if fronts.get(n.get("guid"))
+    }
+    front_to_cards: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for card in _read_json_gz(cards_path):
+        front = nid_to_front.get(card.get("nid"))
+        if front is not None:
+            front_to_cards[front].append(card)
+    return front_to_cards
+
+
+def _load_offline_review_data(repo_root: Path, deck: str) -> dict[str, list[dict[str, Any]]] | None:
+    """Join staged note fronts, note ids and card stats from the Anki repo exports.
+
+    Returns None when any of the three staged exports is missing or unreadable.
+    """
+    fields_path, ids_path, cards_path = _offline_paths(repo_root)
+    if not all(p.is_file() for p in (fields_path, ids_path, cards_path)):
+        return None
+    try:
+        return _join_offline_review_data(fields_path, ids_path, cards_path, deck)
+    except (OSError, ValueError, KeyError, EOFError) as e:
+        sys.stderr.write(f"Warning: AnkiRetentionBridge could not read offline exports: {e}\n")
+        return None
+
+
 def _compute_quantile(values: list[float], q: float) -> float:
     """Compute percentile value with linear interpolation."""
     if not values:
@@ -134,7 +187,7 @@ class AnkiRetentionBridge:
             return _map_fronts_to_cards(notes_info, card_map)
         except Exception as e:
             sys.stderr.write(f"Warning: AnkiRetentionBridge could not query AnkiConnect: {e}\n")
-            return None
+            return _load_offline_review_data(self.repo_root, self.deck)
 
     def _aggregate_node_stats(
         self, front_to_cards: dict[str, list[dict[str, Any]]]

@@ -27,6 +27,9 @@ ANKI_REPO_ROOT = _default_anki_repo_root()
 if str(ANKI_REPO_ROOT) not in sys.path and ANKI_REPO_ROOT.exists():
     sys.path.insert(0, str(ANKI_REPO_ROOT))
 
+CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]+")
+CJK_MIN_RUN = 2
+
 STOPWORDS = {
     "the",
     "and",
@@ -106,6 +109,8 @@ class AnkiGraphBridge:
         self.nodes: list[dict[str, Any]] = []
         self.links: list[dict[str, Any]] = []
         self.term_index: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        self._nodes_by_id: dict[Any, dict[str, Any]] = {}
+        self._adjacency: dict[Any, set[Any]] | None = None
         self._load_graph_data()
 
     def _load_graph_data(self) -> None:
@@ -133,6 +138,7 @@ class AnkiGraphBridge:
         if deck_name == self.target_deck:
             self.nodes.append(node)
             filtered_node_ids.add(node.get("id"))
+            self._nodes_by_id[node.get("id")] = node
             label = node.get("label") or node.get("l") or ""
             if label:
                 self.term_index[label.lower()].append(node)
@@ -141,12 +147,23 @@ class AnkiGraphBridge:
                     wl = w.lower()
                     if wl not in STOPWORDS:
                         self.term_index[wl].append(node)
+                for bigram in self._cjk_bigrams(label):
+                    self.term_index[bigram].append(node)
 
     def _process_link(self, link: dict[str, Any], filtered_node_ids: set[Any]) -> None:
         src = link.get("source") or link.get("s")
         tgt = link.get("target") or link.get("t")
         if src in filtered_node_ids and tgt in filtered_node_ids:
             self.links.append(link)
+
+    @staticmethod
+    def _cjk_runs(text: str) -> list[str]:
+        """CJK character runs of at least CJK_MIN_RUN characters."""
+        return [r for r in CJK_RUN_RE.findall(text) if len(r) >= CJK_MIN_RUN]
+
+    @classmethod
+    def _cjk_bigrams(cls, text: str) -> set[str]:
+        return {run[i : i + 2] for run in cls._cjk_runs(text) for i in range(len(run) - 1)}
 
     def _course_prefix(self, chunk: dict[str, Any]) -> str | None:
         """Extract the short course code (e.g. cs232) from a chunk file_path."""
@@ -167,24 +184,28 @@ class AnkiGraphBridge:
                     candidate_nodes[nid] = node
         return candidate_nodes
 
+    def _label_matches(self, label: str, text_words: set[str], norm_text: str) -> bool:
+        runs = self._cjk_runs(label)
+        if runs and max(runs, key=len) in norm_text:
+            return True
+        label_words = set(re.findall(r"\b[A-Za-z0-9_-]{3,}\b", label.lower()))
+        significant = {w for w in label_words if len(w) >= 5} - STOPWORDS
+        if not significant:
+            return False
+        overlap = significant & text_words
+        return (len(significant) == 1 and len(overlap) == 1) or len(overlap) >= 2
+
     def _verify_candidates(
-        self, candidate_nodes: dict[str, dict[str, Any]], text_words: set[str]
+        self,
+        candidate_nodes: dict[str, dict[str, Any]],
+        text_words: set[str],
+        norm_text: str = "",
     ) -> dict[str, dict[str, Any]]:
-        verified: dict[str, dict[str, Any]] = {}
-        for nid, node in candidate_nodes.items():
-            label = node.get("label") or node.get("l") or ""
-            label_words = set(re.findall(r"\b[A-Za-z0-9_-]{3,}\b", label.lower()))
-            significant = {w for w in label_words if len(w) >= 5} - STOPWORDS
-            overlap = significant & text_words
-
-            if not significant:
-                continue
-
-            if len(significant) == 1 and len(overlap) == 1:
-                verified[nid] = node
-            elif len(overlap) >= 2:
-                verified[nid] = node
-        return verified
+        return {
+            nid: node
+            for nid, node in candidate_nodes.items()
+            if self._label_matches(node.get("label") or node.get("l") or "", text_words, norm_text)
+        }
 
     def _filter_and_score_matches(
         self, verified: dict[str, dict[str, Any]], domain_prefix: str | None
@@ -222,9 +243,10 @@ class AnkiGraphBridge:
 
         norm_text = text.lower()
         text_words = set(re.findall(r"\b[A-Za-z0-9_-]{3,}\b", norm_text))
+        text_words |= self._cjk_bigrams(norm_text)
 
         candidate_nodes = self._get_candidate_nodes(text_words)
-        verified = self._verify_candidates(candidate_nodes, text_words)
+        verified = self._verify_candidates(candidate_nodes, text_words, norm_text)
         matches = self._filter_and_score_matches(verified, domain_prefix)
 
         matches.sort(key=lambda x: x[1], reverse=True)
@@ -240,3 +262,43 @@ class AnkiGraphBridge:
         if not hubs:
             return 0.0
         return sum(h[1] for h in hubs)
+
+    def _build_adjacency(self) -> dict[Any, set[Any]]:
+        if self._adjacency is None:
+            adjacency: dict[Any, set[Any]] = defaultdict(set)
+            for link in self.links:
+                src = link.get("source") or link.get("s")
+                tgt = link.get("target") or link.get("t")
+                if src != tgt:
+                    adjacency[src].add(tgt)
+                    adjacency[tgt].add(src)
+            self._adjacency = adjacency
+        return self._adjacency
+
+    def get_neighbor_hubs(self, guids: list[Any], top_n: int = 5) -> list[tuple[str, float, str]]:
+        """1-hop graph neighbors of the given node ids within the target deck.
+
+        Neighbors are ranked by how many of the given nodes link to them, then by
+        PageRank; the given nodes themselves are excluded.
+        """
+        seeds = set(guids)
+        adjacency = self._build_adjacency()
+        link_counts: dict[Any, int] = defaultdict(int)
+        for guid in seeds:
+            for neighbor in adjacency.get(guid, ()):
+                if neighbor not in seeds and neighbor in self._nodes_by_id:
+                    link_counts[neighbor] += 1
+
+        def pagerank(nid: Any) -> float:
+            node = self._nodes_by_id[nid]
+            return float(node.get("pagerank") or node.get("p") or 0.0)
+
+        ranked = sorted(link_counts, key=lambda nid: (link_counts[nid], pagerank(nid)), reverse=True)
+        return [
+            (
+                self._nodes_by_id[nid].get("label") or self._nodes_by_id[nid].get("l") or "",
+                pagerank(nid),
+                self.target_deck,
+            )
+            for nid in ranked[:top_n]
+        ]

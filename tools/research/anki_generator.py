@@ -92,6 +92,9 @@ REJECT_REASONS = (
 )
 
 
+SUPERSEDED_TAG = "superseded"
+
+
 def _append_review_log(
     review_path: Path,
     chunk_id: str,
@@ -901,6 +904,18 @@ class AnkiConnectChecker:
         """Return notesInfo for the given ids; empty when every note is gone."""
         return self._invoke("notesInfo", {"notes": note_ids}) or []
 
+    def cards_info(self, card_ids: list[int]) -> list[dict[str, Any]]:
+        """Return cardsInfo (deckName, reps, ivl, ...) for the given card ids."""
+        return self._invoke("cardsInfo", {"cards": card_ids}) or []
+
+    def suspend_cards(self, card_ids: list[int]) -> None:
+        """Suspend the given cards so they leave the review queue."""
+        self._invoke("suspend", {"cards": card_ids})
+
+    def add_tags(self, note_ids: list[int], tags: str) -> None:
+        """Append space-separated tags to the given notes (existing tags are kept)."""
+        self._invoke("addTags", {"notes": note_ids, "tags": tags})
+
     def update_note_fields(
         self, note_id: int, front_html: str, back_html: str, tags: list[str]
     ) -> None:
@@ -1358,6 +1373,45 @@ def _add_new_note(
     return "added", nid
 
 
+def _basic_note_fields_present(info: dict[str, Any]) -> bool:
+    fields = info.get("fields") or {}
+    return "Front" in fields and "Back" in fields
+
+
+def _update_explicit_note(
+    card: dict,
+    note_id: int,
+    front_h: str,
+    back_h: str,
+    checker: AnkiConnectChecker,
+    deck_name: str,
+    visited: dict,
+    tags: list[str],
+    now_str: str,
+    review_path: Path,
+) -> tuple[str, int | None]:
+    """Refine an existing Basic note named by an explicit note_id in the card JSONL.
+
+    Existing note tags are kept (new canonical tags are appended) and the note is
+    edited in place, so its scheduling history is preserved.
+    """
+    cid = card["chunk_id"]
+    infos = checker.notes_info([note_id])
+    info = infos[0] if infos else {}
+    if not info.get("noteId") and not info.get("fields"):
+        print(f"  skipped {cid}: note {note_id} not found in Anki")
+        return "error", None
+    if not _basic_note_fields_present(info):
+        print(f"  skipped {cid}: note {note_id} is not a Basic (Front/Back) note")
+        return "skipped", None
+    merged_tags = list(dict.fromkeys([*(info.get("tags") or []), *tags]))
+    entry = visited.setdefault(cid, {})
+    entry["note_id"] = note_id
+    return _handle_existing_note(
+        card, note_id, front_h, back_h, checker, deck_name, entry, merged_tags, now_str, review_path
+    )
+
+
 def _update_single_card(
     card: dict,
     checker: AnkiConnectChecker,
@@ -1373,6 +1427,12 @@ def _update_single_card(
     note_id = entry.get("note_id")
     front_h = _front_hash(card["front"])
     back_h = _back_hash(card["back"])
+
+    explicit_id = card.get("note_id")
+    if note_id is None and explicit_id is not None:
+        return _update_explicit_note(
+            card, int(explicit_id), front_h, back_h, checker, deck_name, visited, tags, now_str, review_path
+        )
 
     if note_id is not None and checker.notes_info([note_id]):
         return _handle_existing_note(
@@ -1449,6 +1509,41 @@ def update_reviewed_cards(
         f"Update pass on deck '{deck_name}': "
         f"{updated} updated, {added} added, {unchanged} unchanged."
     )
+    return 0
+
+
+def supersede_notes(
+    note_ids: list[int],
+    deck_name: str,
+    review_path: Path = DEFAULT_REVIEW_PATH,
+    checker: AnkiConnectChecker | None = None,
+) -> int:
+    """Suspend the cards of falsified notes and tag the notes ``superseded``.
+
+    Only notes whose cards all live in ``deck_name`` are touched; others are
+    reported and skipped. Each superseded note is appended to the review log.
+    """
+    checker = checker or AnkiConnectChecker()
+    if not checker.is_available():
+        print("AnkiConnect is not reachable. Open Anki (with AnkiConnect installed) and retry.")
+        return 1
+    superseded = 0
+    for note_id in note_ids:
+        infos = checker.notes_info([note_id])
+        card_ids = [int(c) for c in (infos[0].get("cards") or [])] if infos else []
+        if not card_ids:
+            print(f"  skipped note {note_id}: not found in Anki")
+            continue
+        decks = {c.get("deckName") for c in checker.cards_info(card_ids)}
+        if decks != {deck_name}:
+            print(f"  skipped note {note_id}: cards are not exclusively in deck '{deck_name}'")
+            continue
+        checker.suspend_cards(card_ids)
+        checker.add_tags([note_id], SUPERSEDED_TAG)
+        _append_review_log(review_path, f"note:{note_id}", "supersede", note_id=note_id)
+        print(f"  superseded note {note_id} ({len(card_ids)} card(s) suspended)")
+        superseded += 1
+    print(f"Superseded {superseded}/{len(note_ids)} note(s) in deck '{deck_name}'.")
     return 0
 
 
@@ -1703,6 +1798,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Update previously imported notes in place from the cards JSONL (validator-gated).",
     )
     parser.add_argument(
+        "--supersede-notes",
+        nargs="+",
+        type=int,
+        metavar="NOTE_ID",
+        default=None,
+        help="Suspend these notes' cards and tag the notes 'superseded' (falsified cards).",
+    )
+    parser.add_argument(
         "--force",
         action="store_true",
         help="Import even when the validator reports issues (not recommended).",
@@ -1777,6 +1880,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             review_path=Path(args.review_path).resolve(),
             verdicts_path=Path(args.verdicts).resolve(),
             force=args.force,
+        )
+
+    if args.supersede_notes:
+        return supersede_notes(
+            args.supersede_notes, args.deck, review_path=Path(args.review_path).resolve()
         )
 
     if args.reject_chunk:

@@ -103,3 +103,93 @@ def test_score_chunk_pagerank(tmp_path: Path) -> None:
     assert bridge.score_chunk_pagerank(chunk_high) == 0.95
     assert bridge.score_chunk_pagerank(chunk_med) == 0.85
     assert bridge.score_chunk_pagerank(chunk_none) == 0.0
+
+
+def _write_graph(tmp_path: Path, graph_data: dict) -> None:
+    graph_dir = tmp_path / "graph"
+    graph_dir.mkdir(parents=True, exist_ok=True)
+    (graph_dir / "graph_data.json").write_text(json.dumps(graph_data), encoding="utf-8")
+
+
+def test_cjk_labels_are_indexed_and_matched(tmp_path: Path) -> None:
+    """CJK concept titles match when their longest run appears in the text."""
+    _write_graph(
+        tmp_path,
+        {
+            "nodes": [
+                {"id": "n1", "l": "分布式共识协议", "d": "金融", "p": 0.8},
+                {"id": "n2", "l": "无关概念", "d": "金融", "p": 0.9},
+                {"id": "n3", "l": "单", "d": "金融", "p": 0.7},
+            ],
+            "links": [],
+        },
+    )
+    bridge = AnkiGraphBridge(target_deck="金融", repo_root=tmp_path)
+
+    assert "分布" in bridge.term_index
+    hubs = bridge.get_related_hubs("本文讨论分布式共识协议的容错机制")
+    assert [h[0] for h in hubs] == ["分布式共识协议"]
+    assert bridge.get_related_hubs("完全不相干的文本 about nothing") == []
+
+
+def test_cjk_and_ascii_labels_coexist(tmp_path: Path) -> None:
+    _write_graph(
+        tmp_path,
+        {
+            "nodes": [
+                {"id": "n1", "l": "Paxos", "d": "金融", "p": 0.5},
+                {"id": "n2", "l": "共识算法", "d": "金融", "p": 0.6},
+            ],
+            "links": [],
+        },
+    )
+    bridge = AnkiGraphBridge(target_deck="金融", repo_root=tmp_path)
+    labels = {h[0] for h in bridge.get_related_hubs("Paxos 是一种共识算法")}
+    assert labels == {"Paxos", "共识算法"}
+
+
+def test_get_neighbor_hubs_ranks_by_seed_links_then_pagerank(tmp_path: Path) -> None:
+    _write_graph(
+        tmp_path,
+        {
+            "nodes": [
+                {"id": "s1", "l": "Seed One", "d": "金融", "p": 0.1},
+                {"id": "s2", "l": "Seed Two", "d": "金融", "p": 0.1},
+                {"id": "a", "l": "Shared Neighbor", "d": "金融", "p": 0.2},
+                {"id": "b", "l": "Popular Single", "d": "金融", "p": 0.9},
+                {"id": "c", "l": "Quiet Single", "d": "金融", "p": 0.3},
+                {"id": "x", "l": "Other Deck", "d": "言語日語", "p": 0.99},
+            ],
+            "links": [
+                {"s": "s1", "t": "a"},
+                {"s": "s2", "t": "a"},
+                {"s": "s1", "t": "b"},
+                {"s": "c", "t": "s2"},
+                {"s": "s1", "t": "x"},
+                {"s": "s1", "t": "s2"},
+                {"s": "s1", "t": "s1"},
+            ],
+        },
+    )
+    bridge = AnkiGraphBridge(target_deck="金融", repo_root=tmp_path)
+
+    hubs = bridge.get_neighbor_hubs(["s1", "s2"], top_n=3)
+    assert [h[0] for h in hubs] == ["Shared Neighbor", "Popular Single", "Quiet Single"]
+    assert hubs[0][2] == "金融"
+    assert bridge.get_neighbor_hubs(["s1", "s2"], top_n=1)[0][0] == "Shared Neighbor"
+    assert bridge.get_neighbor_hubs(["unknown"]) == []
+
+
+def test_get_neighbor_hubs_accepts_long_link_keys(tmp_path: Path) -> None:
+    _write_graph(
+        tmp_path,
+        {
+            "nodes": [
+                {"id": "a", "label": "A", "deck": "金融", "pagerank": 0.4},
+                {"id": "b", "label": "B", "deck": "金融", "pagerank": 0.6},
+            ],
+            "links": [{"source": "a", "target": "b"}],
+        },
+    )
+    bridge = AnkiGraphBridge(target_deck="金融", repo_root=tmp_path)
+    assert bridge.get_neighbor_hubs(["a"]) == [("B", 0.6, "金融")]
