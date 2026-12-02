@@ -4,6 +4,9 @@
 # html/lcov coverage reporter). Add new generated output dirs here.
 coverage/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ccache/
 nas_proxy/out/
 adblock/dist/
 
