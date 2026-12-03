@@ -37,8 +37,8 @@ expected noise:
   skips rebuilding existing files. Run `make -C nas_tools clean && make -C nas_proxy clean`
   to rebuild native macOS binaries.
 - **jsdom prints async `unhandled exception` stack traces** for errors thrown
-  inside content-script code even when the test passes. These are real bugs to fix
-  (Sentinel's lane), but they do not fail the suite by themselves.
+  inside content-script code even when the test passes. These are real bugs to fix,
+  but they do not fail the suite by themselves.
 - **SIGALRM-based timeout tests can be flaky on macOS.** Tests that use
   `signal.SIGALRM` to enforce a timeout (e.g. `resource_governor.py`) may
   escape `pytest.raises` when the suite runs under heavy load. Prefer

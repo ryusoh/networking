@@ -24,33 +24,33 @@ This document tracks exploratory research into moving network modification and s
 
 ## Local Development via Docker (macOS/Darwin)
 
-While eBPF doesn't run natively on macOS, you can develop and compile programs using the Linux VM that Docker for Mac runs in the background.
+While eBPF doesn't run natively on macOS, you can develop and compile programs using the Linux VM that Docker (or Colima) runs in the background (`vps_kernel_proxy/Dockerfile` uses `ubuntu:24.04`).
 
-### 1. Build the Development Environment
-
-```bash
-cd kernel_proxy
-docker build -t ebpf-dev .
-```
-
-### 2. Compile eBPF Code
+### 1. Build the Development Image
 
 ```bash
-# Run the container and mount the source code
-docker run --rm -v $(pwd):/app ebpf-dev make
+docker build -t ebpf-builder vps_kernel_proxy
 ```
 
-This will produce `hello.bpf.o`, an ELF file containing the BPF bytecode.
+### 2. Compile and Test eBPF Programs
+
+```bash
+# Compile all 11 *.bpf.o objects via vps_kernel_proxy/Makefile
+docker run --rm -v "$(pwd):/app" ebpf-builder make -C vps_kernel_proxy all
+
+# Or run the repo's eBPF test target (build + vps_kernel_proxy/__tests__/test_ebpf.py)
+make test-ebpf
+```
 
 ### 3. Verification (Inside Docker)
 
-To actually _run_ the program, you need to grant the container elevated privileges:
+To actually _run_ or attach an eBPF program, grant the container elevated privileges:
 
 ```bash
-docker run --rm --privileged -v $(pwd):/app -it ebpf-dev /bin/bash
+docker run --rm --privileged -v "$(pwd):/app" -it ebpf-builder /bin/bash
 # Inside the container:
 # Attach to the loopback interface for testing
-ip link set dev lo xdp obj hello.bpf.o
+ip link set dev lo xdp obj vps_kernel_proxy/hello.bpf.o
 # View kernel logs
 cat /sys/kernel/debug/tracing/trace_pipe
 ```
@@ -84,14 +84,22 @@ mount | grep bpf
 ls /sys/kernel/btf/vmlinux
 ```
 
-## Implementation Roadmap
+## Current Implementation (`vps_kernel_proxy/`)
 
-- **Environment:** Requires a Linux-based exit node (e.g., Method 3B Alibaba Cloud VPS).
-- **Language:** C (for BPF programs) and Go (using `cilium/ebpf` for the user-space loader).
-- **Phasing:**
-  - [ ] Phase 1: Prototype XDP-based IP blacklisting.
-  - [ ] Phase 2: Implement TC-based header manipulation for specific target domains (`*.tianditu.gov.cn`).
-  - [ ] Phase 3: Integrate with existing extension via a local control socket.
+- **eBPF Programs (11 compiled targets in `vps_kernel_proxy/Makefile`):**
+  `hello.bpf.c`, `adblock.bpf.c`, `redirect.bpf.c`, `reputation.bpf.c`,
+  `dns_filter.bpf.c`, `sni_filter.bpf.c`, `bloom_filter.bpf.c`,
+  `xdp_forwarder.bpf.c`, `ebpf_snat.bpf.c`, `container_pcap.bpf.c`, and
+  `ptr_resolver.bpf.c`.
+- **Deployment Helper (`vps_kernel_proxy/deploy.sh`):**
+  `sudo ./deploy.sh [load|unload|status] [program.o] [interface]` (defaults to
+  `adblock.bpf.o` on `eth0`).
+- **Map & Program Monitor (`vps_kernel_proxy/monitor.py`):**
+  Python helper querying `bpftool` (`bpftool map show -j`) for live map and
+  program inspection.
+- **Tests (`vps_kernel_proxy/__tests__/test_ebpf.py`):**
+  Validates compilation on Linux with `clang` and `<bpf/bpf_helpers.h>` (self-skips
+  when prerequisites are absent).
 
 ## Platform Constraints
 

@@ -1,5 +1,9 @@
 # Tiered image serving — evaluated, deliberately skipped
 
+> **Archived evaluation (2026-08-20):** Point-in-time architectural decision to
+> skip a `sharp` responsive-image pipeline (`<picture>` srcsets) because nothing
+> in this repo serves repo-owned images over HTTP/HTML under our control.
+
 Adapted evaluation of the `ryusoh.github.io` tiered-image-serving pattern
 (sharp pipeline emitting full/768w/1200w AVIF+WebP tiers plus ThumbHash
 placeholders, wired to `<picture>` srcsets) against this repo. **Decision:

@@ -18,6 +18,6 @@ def test_docs_filenames_must_be_lower_kebab_case():
             invalid_files.append(file_path.name)
 
     assert not invalid_files, (
-        f"The following files in docs/ violate lower-kebab-case convention (e.g. ci-lint-type-debt.md): "
+        f"The following files in docs/ violate lower-kebab-case convention (e.g. ci-gotchas.md): "
         f"{invalid_files}"
     )

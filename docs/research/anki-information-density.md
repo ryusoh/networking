@@ -1,5 +1,9 @@
 # Anki Card Information Density: Deterministic Metric and Density-Gated Generation Pipeline
 
+> **Archived design & validation record (Phases 0–5 implemented):** Preserves
+> the metric derivation, weight-tuning experiments, and validation measurements.
+> For the canonical pipeline CLI and workflow, see [anki-card-pipeline-spec.md](anki-card-pipeline-spec.md).
+
 Status: Implemented (Phase 0–5 complete). Deterministic metric, baseline builder, density gate, pipeline integration, and validation experiments operational.
 
 ## 1. The question

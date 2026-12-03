@@ -181,8 +181,8 @@ Full gate internals live in `docs/gates.md`. Key invariants:
   arrays as `${arr[@]+"${arr[@]}"}` under `set -u`, use BSD `stat -f%z <file>`,
   and note macOS `ping` uses `-t <seconds>` and `-W <milliseconds>`.
 - `docs/` — lower-kebab-case subsystem docs (`tools/__tests__/test_docs_naming.py`):
-  `gates.md`, `ci-gotchas.md`, `ebpf-research.md`, `nas-strategy.md`, and
-  `docs/research/*.md`.
+  `gates.md`, `ci-gotchas.md`, `ebpf-research.md`, `nas-strategy.md`,
+  `vpn-diagnostics.md`, and `docs/research/*.md`.
 - `tools/` — shared repo tooling (`gate_guard.py`, `check_thinking_comments.py`,
   `check_bot_pr_hygiene.py`, `check_md_boxes.py`, `check_md_latex.py`,
   `sync_commands.py`, `prior_prs.py`, `task_harness.py`, `tools/research/`).

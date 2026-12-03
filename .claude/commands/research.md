@@ -22,7 +22,7 @@ output location.
 - For this repo's own subsystems, read the code under the relevant subproject
   (`adblock/`, `nas_proxy/`, `nas_tools/`, `retriever/`, `vps_kernel_proxy/`,
   `vps_user_proxy/`, `tools/`) plus the governing doc in `docs/`
-  (`ebpf-research.md`, `nas-strategy.md`, `gates.md`, `ci-gotchas.md`).
+  (`ebpf-research.md`, `nas-strategy.md`, `vpn-diagnostics.md`, `gates.md`, `ci-gotchas.md`).
 
 ## Document and store
 

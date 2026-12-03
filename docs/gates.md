@@ -110,9 +110,12 @@ untracked Markdown files (using the same `EXCLUDED_PREFIXES` as
 `tools/check_md_boxes.py`, including `research/`). It enforces GitHub GFM math
 (`cmark-gfm`) compatibility: standalone `$$` fence lines separated by blank
 lines for display math, no stray/unclosed `$$` delimiters, no indented `$$`
-blocks inside list items, and `^{\ast}` instead of `^*` inside `$...$`/`$$...$$`
-(while leaving fenced code blocks, inline code spans, and currency `$` prose
-untouched). Measured **1 violation** on day one
+blocks inside list items, `^{\ast}` instead of `^*` inside `$...$`/`$$...$$`,
+no `\_` inside inline `$...$`, no unescaped `_` inside
+`\text{...}`/`\mathrm{...}`/`\operatorname{...}`, no CommonMark `_` emphasis
+pairing within or across inline `$...$` spans, and no inline `$...$` inside
+`**bold**` spans (while leaving fenced code blocks, inline code spans, and
+currency `$` prose untouched). Measured **1 violation** on day one
 (`docs/research/research-agent-spec.md:145`, single-line `$$S = ...$$`) — fixed
 in place via `--fix`, zero violations afterwards. Tests live in
 `tools/__tests__/test_check_md_latex.py` (run by `make test-py`).

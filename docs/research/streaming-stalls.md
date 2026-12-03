@@ -1,5 +1,9 @@
 # [Investigation] HLS Streaming Stalls Through a VMess Proxy (Criterion Channel / JustMySocks)
 
+> **Archived investigation (2026-07-28):** Concluded root-cause study kept for
+> measurement and protocol rationale. For the live macOS proxy/VPN diagnostic
+> scripts and operational runbook, see [vpn-diagnostics.md](../vpn-diagnostics.md).
+
 **Date:** 2026-07-28
 **Status:** concluded — network-path diagnosis confirmed by measurement; player-side
 mechanisms sourced from specs and browser internals where available.

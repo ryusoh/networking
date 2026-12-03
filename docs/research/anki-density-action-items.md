@@ -1,5 +1,10 @@
 # Anki Density Gate: Action Items for Implementation
 
+> **Archived (Phases 0–5 complete):** All work orders below have been
+> implemented and verified. See [anki-card-pipeline-spec.md](anki-card-pipeline-spec.md)
+> for canonical pipeline behavior and [anki-information-density.md](anki-information-density.md)
+> for the metric design and validation results.
+
 Spec: `docs/research/anki-information-density.md` (read §2–§3 first).
 Target: a deterministic, report-only density gate for the 金融 deck.
 

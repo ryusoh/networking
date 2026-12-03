@@ -1,5 +1,11 @@
 # Lessons from an External Agentic Research Pipeline — Applied to `tools/research/`
 
+> **Archived point-in-time study & enhancement backlog:** External source
+> provenance tracking (`external_sources`) landed in commit `9dde8fd`; remaining
+> proposals stay here as design history. For live system specs, see
+> [research-agent-spec.md](research-agent-spec.md) and
+> [anki-card-pipeline-spec.md](anki-card-pipeline-spec.md).
+
 ## The question
 
 What concrete lessons from a studied external agentic research pipeline can

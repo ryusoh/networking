@@ -1,0 +1,149 @@
+# VPN & Proxy Diagnostics Runbook
+
+Operational reference for the macOS VPN, fake-ip TUN, and proxy diagnostic
+scripts in `bin/`. For the underlying 2026-07-28 investigation and TCP-over-TCP
+/ QUIC protocol rationale, see
+[streaming-stalls.md](research/streaming-stalls.md).
+
+## Symptom-to-Tool Triage
+
+| Symptom                                                                          | Tool                              | Fix / Action                                                       |
+| :------------------------------------------------------------------------------- | :-------------------------------- | :----------------------------------------------------------------- |
+| Internet dead after VPN disconnect (`SSL_ERROR_SYSCALL` or timeouts)             | `bin/vpn-recover`                 | Run `bin/vpn-recover --fix`                                        |
+| Direct domains fail (`DNS_PROBE_FINISHED_BAD_CONFIG`) while proxied sites work   | `bin/shadowrocket-dns-fix`        | Run `bin/shadowrocket-dns-fix --fix`                               |
+| System proxy / TUN shows connected, `curl` fails with 503 or `SSL_ERROR_SYSCALL` | `bin/vpn-proxy-check`             | Run `bin/vpn-proxy-check --fix`                                    |
+| Ping and DNS work, HTTPS/TLS handshakes hang or drop large packets               | `bin/vpn-mtu-check`               | Run `bin/vpn-mtu-check --fix`                                      |
+| Cannot tell whether failure is DNS, proxy path, rule/node, or remote host        | `bin/proxy_path_diag.py <host>`   | Follow verdict (`dns` / `proxy-path` / `rule-or-node` / `host-up`) |
+| Flipping proxy nodes in UI until a blocked host answers                          | `bin/proxy_watch.py <host>`       | Watch per-poll status lines until exit 0                           |
+| Video stalls despite high parallel speedtest results                             | `bin/stream-check --watch <port>` | Pick node with fewest sub-540p seconds                             |
+| Choosing the cleanest upstream VPN node on lossy paths                           | `bin/vpn_node_rank.py`            | Rank sibling nodes directly over physical interface                |
+
+## Script Reference
+
+### `bin/stream-check`
+
+Single-stream throughput and freeze detector (HLS playback fails on sequential
+1-stream freezes that multi-connection speedtests mask).
+
+```bash
+bin/stream-check [--watch] [proxy-spec] [probe-url]
+```
+
+- `proxy-spec`: port (`7897`), URL (`http://127.0.0.1:7897`, `socks5h://...`),
+  or empty for direct.
+- `--watch`: downloads a 40 MB object (default probe uses Cloudflare speedtest
+  20 MB / 40 MB), samples every second, and reports stretches below the ~0.3 MB/s
+  540p threshold.
+- Approximate HLS thresholds: 540p ~2 Mbps, 720p ~3 Mbps, 1080p ~8 Mbps, 4K
+  ~20 Mbps.
+
+### `bin/vpn-recover`
+
+Diagnoses and repairs macOS fallout left behind by Astrill (WireGuard /
+StealthVPN) or proxy-VPN (Shadowrocket, Clash Verge, mihomo) teardown: stale
+`default` routes pointing at dead `utun*` interfaces, leftover `198.18.x.x`
+fake-ip DNS servers, zombie tunnel-provider processes (`MacPacketTunnel`,
+`neagent`), and poisoned DNS/ARP caches.
+
+```bash
+bin/vpn-recover        # diagnose only (no sudo)
+bin/vpn-recover --fix  # apply repairs (prompts for sudo when required)
+```
+
+Exit codes: `0` healthy, `1` problems found or post-fix verification failed.
+
+### `bin/vpn-mtu-check`
+
+Detects and repairs MTU / path-MTU blackholes on macOS `utun*` tunnels where
+small packets (ping, DNS) succeed but TLS handshakes stall.
+
+```bash
+bin/vpn-mtu-check        # diagnose only (no sudo)
+bin/vpn-mtu-check --fix  # adjust MTU to working ceiling (needs sudo)
+```
+
+Exit codes: `0` no MTU issue, `1` MTU issue detected (or non-macOS host).
+
+### `bin/vpn-proxy-check`
+
+Detects and clears dead Shadowrocket/Clash local-proxy blackholes on macOS when
+a system proxy or TUN is active without upstream connectivity.
+
+```bash
+bin/vpn-proxy-check        # diagnose only
+bin/vpn-proxy-check --fix  # clear dead proxy settings (needs sudo)
+```
+
+Exit codes: `0` proxy healthy, `1` dead proxy detected (or non-macOS host).
+
+### `bin/shadowrocket-dns-fix`
+
+Detects and repairs Shadowrocket's circular `dns-server = system` loop in
+fake-ip TUN mode, where DIRECT-routed domains resolve through the tunnel's own
+`198.18.x.x` resolver and time out.
+
+```bash
+bin/shadowrocket-dns-fix              # diagnose only
+bin/shadowrocket-dns-fix --fix [dns]  # set explicit upstream DNS (default 223.5.5.5) and restart app
+```
+
+Exit codes: `0` healthy or repaired, `1` vulnerable config found or repair
+verification failed.
+
+### `bin/proxy_path_diag.py`
+
+End-to-end path diagnosis for a single host behind a fake-ip/TUN proxy client.
+Checks system DNS (flagging `198.18.0.0/15` fake-ip answers), DoH ground truth
+(`dns.google`), `scutil` / common local proxy ports, and per-path `curl`
+TCP/TLS/HTTP timings, printing a verdict (`dns`, `proxy-path`, `rule-or-node`,
+or `host-up`).
+
+```bash
+python3 bin/proxy_path_diag.py <host> [extra_https_url ...]
+```
+
+Exit codes: `0` host reachable, `1` unreachable, `2` usage error.
+
+### `bin/proxy_watch.py`
+
+Companion to `proxy_path_diag.py` that polls `<host>` through the discovered
+local proxy while you switch nodes in the client UI.
+
+```bash
+python3 bin/proxy_watch.py <host> [--interval S] [--url URL]
+```
+
+Default `--interval` is `10` seconds; default `--url` is `https://<host>/`.
+Exit codes: `0` host became reachable, `130` interrupted, `2` usage error.
+
+### `bin/vpn_node_rank.py`
+
+Ranks VPN upstream servers directly over the physical interface (bypassing
+`utun*` so userspace TUN stubs cannot mask real packet loss). Discovers the
+active VPN via `scutil --nc` and expands JustMySocks/Jamjams
+`c<N>s<M>.<domain>` sibling nodes (`s1..s5`, `s801`) unless `--no-siblings` is
+passed.
+
+```bash
+python3 bin/vpn_node_rank.py [options] [host ...]
+```
+
+Key options: `--iface`, `--count`, `--interval`, `--timeout`, `--loss-warn`,
+`--canary`, `--country` (comma-separated ISO codes, e.g. `US,CA`), `--no-geo`,
+`--no-siblings`.
+Exit codes: `0` active/best node below `--loss-warn`, `1` degraded or no healthy
+node found, `2` usage or discovery error.
+
+## Core Operational Rules
+
+- **Do not stack VPN clients:** running a system VPN (e.g. Shadowrocket)
+  alongside another proxy/TUN client (e.g. mihomo) nests TCP-over-TCP and
+  multiplies multi-second freezes. Run `bin/vpn-recover` after tearing down a
+  stacked client.
+- **Benchmark freeze rate, not parallel speedtests:** pick nodes by fewest
+  sub-540p seconds in `bin/stream-check --watch` at watching hours rather than
+  aggregate speedtest throughput.
+- **Self-hosted QUIC alternative:** when upstream paths remain lossy, moving the
+  tunnel to a QUIC-based protocol (Hysteria2 or TUIC) on your own VPS replaces
+  multi-second TCP RTO stalls with fast Probe Timeout (PTO) probes; see
+  [vps_user_proxy/README.md](../vps_user_proxy/README.md).

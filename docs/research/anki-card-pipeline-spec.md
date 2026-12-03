@@ -59,14 +59,28 @@ python3 tools/research/anki_generator.py \
 `title-slide | metadata-dump | author-block | diagram | ocr-fragment |
 date-stamp | outline | qa-mismatch | duplicate | other`.
 
-Additional verbs beyond the core workflow:
+Additional verbs and options beyond the core workflow:
 
 - `--status` — progress report plus a rolling approve rate over the last 100
   review-log entries.
-- `--auto-launch` — with `--front/--back`, open Anki (`open -a Anki`) and poll
-  until AnkiConnect responds before importing.
-- `--force` — with `--import`, override the validator gate (see §9).
-- `--tsv` — deprecated no-op kept for CLI compatibility.
+- `--update` — update previously imported notes in place from
+  `research/anki_cards.jsonl` (including explicit `note_id` Basic-note
+  refinement), validator-gated.
+- `--supersede-notes NOTE_ID [NOTE_ID ...]` — suspend the given notes' cards
+  and append the `superseded` tag to falsified legacy notes.
+- `--auto-launch` — works across `--import`, `--update`, `--supersede-notes`,
+  and `--front/--back`: opens `Anki.app` (`open -a Anki`) and polls until
+  AnkiConnect responds. Local AnkiConnect HTTP calls use `urlopen_ankiconnect`
+  with an empty `ProxyHandler` so `127.0.0.1` bypasses macOS system proxies.
+- `--force` — with `--import` / `--update`, override the validator gate (see §9).
+- `--tsv` — deprecated no-op for generation; still triggers TSV fallback in
+  `--front/--back`.
+- **Density gate & retention companion CLIs:**
+  `python3 tools/research/anki_density_gate.py --mode {auto,live,staged}`
+  defaults to `auto` (tries AnkiConnect first, falls back to staged exports),
+  and `PYTHONPATH=. python3 tools/research/anki_retention.py --deck "金融"`
+  (`AnkiRetentionBridge`) surfaces high-PageRank retention gaps and stable hubs
+  with automatic offline fallback to staged exports when AnkiConnect is closed.
 
 **Verifier status:** `anki_import_verifier.py` is currently **a no-op in
 practice**. It verifies chunks in `pending_import` status against the local
@@ -191,7 +205,11 @@ provides:
 
 - `score_chunk_pagerank(chunk)`: aggregate PageRank of hub labels matching the
   chunk text, used during candidate ranking.
-- `get_related_hubs(text, domain_prefix=None)`: top-N matching concept labels.
+- `get_related_hubs(text, domain_prefix=None)`: top-N matching concept labels
+  (supports both English terms and CJK concept titles via `CJK_RUN_RE` with
+  `CJK_MIN_RUN = 2` and CJK bigrams).
+- `get_neighbor_hubs(guids, top_n=5)`: 1-hop neighbor hub lookup for existing
+  note GUIDs.
 
 If `domain_prefix` is supplied (e.g. `cs231`), only hubs whose node carries a
 matching `course` field or whose label starts with the prefix are returned. The
@@ -200,13 +218,12 @@ same-domain filter returns empty and ranking falls back to directory weighting.
 Adding a `course` field to graph nodes will re-enable cross-course PageRank
 filtering without code changes.
 
-Caveats:
+Notes:
 
-- The Anki repo path is a hardcoded absolute path (`/Users/lz/dev/anki`), not a
-  portable `~` expansion — the bridge only works on this machine.
-- The module docstring advertises Aho-Corasick subphrase matching and automated
-  graph re-export triggers; neither is implemented. Actual matching is a term
-  index plus post-filtering, and the bridge is strictly read-only.
+- `ANKI_REPO_ROOT` defaults to `Path.home() / "dev" / "anki"` and can be
+  overridden via the `ANKI_REPO_ROOT` environment variable.
+- The bridge is strictly read-only and matches concepts using a term/CJK index
+  plus post-filtering.
 
 ## 8. Card format contract
 

@@ -15,7 +15,7 @@ This manual provides complete step-by-step instructions, operational workflows, 
 
 ## 2. Skill 1: `research-agent` Manual
 
-The `research-agent` skill allows you to query, analyze, and synthesize technical concepts across all courseware in `research/` (`cs231` Distributed Systems, `cs232` Computer Architecture, `cs233` Operating Systems / Networking, `cs234` Advanced Networking / B4 / Paxos).
+The `research-agent` skill allows you to query, analyze, and synthesize technical concepts across all courseware in `research/` (`cs231` Distributed Systems, `cs232` Computer Networks, `cs233` Networking Laboratory, `cs234` Advanced Networks / B4 / Paxos).
 
 ### 2.1 How to Invoke `research-agent`
 
