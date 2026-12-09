@@ -322,3 +322,116 @@ def test_main_errors_when_no_vpn_and_no_hosts(monkeypatch, capsys):
     rc = vnr.main(["vpn_node_rank.py"])
     assert rc == 2
     assert "no active VPN server detected" in capsys.readouterr().err
+
+
+def test_is_fake_ip_range():
+    assert vnr.is_fake_ip("198.18.0.171") is True
+    assert vnr.is_fake_ip("198.19.255.1") is True
+    assert vnr.is_fake_ip("96.45.188.76") is False
+    assert vnr.is_fake_ip("198.20.0.1") is False
+    assert vnr.is_fake_ip("bad") is False
+
+
+def test_parse_packet_tunnel_remote_picks_dominant_external_peer():
+    lsof_sample = """COMMAND     PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
+MacPacket 40438   lz   12u  IPv4 0x1    0t0      TCP 127.0.0.1:1082 (LISTEN)
+MacPacket 40438   lz   11u  IPv4 0x2    0t0      TCP 127.0.0.1:1082->127.0.0.1:49824 (ESTABLISHED)
+MacPacket 40438   lz   80u  IPv4 0x3    0t0      UDP 192.168.1.4:63971->223.5.5.5:53
+MacPacket 40438   lz   19u  IPv4 0x4    0t0      TCP 192.168.1.4:50826->17.57.145.150:5223 (ESTABLISHED)
+MacPacket 40438   lz   16u  IPv4 0x5    0t0      TCP 192.168.1.4:49825->104.243.20.224:443 (ESTABLISHED)
+MacPacket 40438   lz   17u  IPv4 0x6    0t0      TCP 192.168.1.4:49826->104.243.20.224:443 (ESTABLISHED)
+MacPacket 40438   lz   18u  IPv4 0x7    0t0      TCP 192.168.1.4:49827->104.243.20.224:443 (ESTABLISHED)
+MacPacket 40438   lz   20u  IPv4 0x8    0t0      TCP 192.168.1.4:49828->198.18.0.10:443 (ESTABLISHED)
+MacPacket 40438   lz   21u  IPv4 0x9    0t0      TCP 192.168.1.4:49829->203.0.113.5:443 (CLOSE_WAIT)
+"""
+    assert vnr.parse_packet_tunnel_remote(lsof_sample) == "104.243.20.224"
+    assert (
+        vnr.parse_packet_tunnel_remote(
+            "MacPacket 1 lz 1u IPv4 0x1 0t0 TCP 192.168.1.4:5000->96.45.188.76:443 (SYN_SENT)\n"
+        )
+        == "96.45.188.76"
+    )
+    assert vnr.parse_packet_tunnel_remote("") is None
+    assert (
+        vnr.parse_packet_tunnel_remote(
+            "MacPacket 1 lz 1u IPv4 0x1 0t0 TCP 127.0.0.1:1082->127.0.0.1:5000 (ESTABLISHED)\n"
+        )
+        is None
+    )
+
+
+def test_detect_active_vpn_falls_back_to_packet_tunnel(monkeypatch):
+    scutil_list = '* (Connected) 37A7D20A-9B42-4ADE-8F2D-65BAF87AD974 VPN (com.liguangming.Shadowrocket) "Shadowrocket" [VPN]\n'
+    scutil_show = '* (Connected) 37A7D20A-9B42-4ADE-8F2D-65BAF87AD974 VPN "Shadowrocket"\nVPN <dictionary> {\n  RemoteAddress : Shadowrocket\n}\n'
+
+    class _Proc:
+        def __init__(self, stdout):
+            self.stdout = stdout
+
+    monkeypatch.setattr(vnr.sys, "platform", "darwin")
+    monkeypatch.setattr(vnr.shutil, "which", lambda cmd: "/usr/sbin/scutil")
+    monkeypatch.setattr(
+        vnr.subprocess,
+        "run",
+        lambda cmd, **_kw: _Proc(scutil_list if "list" in cmd else scutil_show),
+    )
+    monkeypatch.setattr(vnr, "detect_packet_tunnel_remote", lambda: "104.243.20.224")
+    assert vnr.detect_active_vpn() == ("Shadowrocket", "104.243.20.224")
+
+    monkeypatch.setattr(
+        vnr.subprocess,
+        "run",
+        lambda cmd, **_kw: _Proc(SCUTIL_LIST_SAMPLE if "list" in cmd else SCUTIL_SHOW_SAMPLE),
+    )
+    monkeypatch.setattr(
+        vnr,
+        "detect_packet_tunnel_remote",
+        lambda: (_ for _ in ()).throw(AssertionError("should not probe lsof")),
+    )
+    assert vnr.detect_active_vpn() == (
+        "c62s2.portablesubmarines.com",
+        "144.34.180.123",
+    )
+
+
+def test_parse_dig_ipv4_skips_cname_and_fake_ip():
+    out = "alias.example.com.\n198.18.0.171\n96.45.188.76\n"
+    assert vnr.parse_dig_ipv4(out) == "96.45.188.76"
+    assert vnr.parse_dig_ipv4("198.18.0.171\n") is None
+
+
+def test_resolve_ipv4_bypasses_fake_ip(monkeypatch):
+    monkeypatch.setattr(
+        vnr.socket,
+        "getaddrinfo",
+        lambda *_a, **_kw: [(2, 1, 6, "", ("198.18.0.171", 0))],
+    )
+    monkeypatch.setattr(vnr, "resolve_bypass_ipv4", lambda host: "96.45.188.76")
+    assert vnr.resolve_ipv4("c62s2.portablesubmarines.com") == ("96.45.188.76", None)
+
+
+def test_resolve_ipv4_fails_clearly_when_bypass_unavailable(monkeypatch):
+    monkeypatch.setattr(
+        vnr.socket,
+        "getaddrinfo",
+        lambda *_a, **_kw: [(2, 1, 6, "", ("198.18.0.171", 0))],
+    )
+    monkeypatch.setattr(vnr, "resolve_bypass_ipv4", lambda host: None)
+    assert vnr.resolve_ipv4("c62s2.portablesubmarines.com") == (
+        None,
+        "fake-ip 198.18.0.171 (TUN DNS bypass failed)",
+    )
+
+
+def test_resolve_ipv4_does_not_bypass_real_ip(monkeypatch):
+    monkeypatch.setattr(
+        vnr.socket,
+        "getaddrinfo",
+        lambda *_a, **_kw: [(2, 1, 6, "", ("96.45.188.76", 0))],
+    )
+    monkeypatch.setattr(
+        vnr,
+        "resolve_bypass_ipv4",
+        lambda host: (_ for _ in ()).throw(AssertionError("should not bypass")),
+    )
+    assert vnr.resolve_ipv4("c62s2.portablesubmarines.com") == ("96.45.188.76", None)

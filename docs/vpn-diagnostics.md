@@ -120,9 +120,11 @@ Exit codes: `0` host became reachable, `130` interrupted, `2` usage error.
 
 Ranks VPN upstream servers directly over the physical interface (bypassing
 `utun*` so userspace TUN stubs cannot mask real packet loss). Discovers the
-active VPN via `scutil --nc` and expands JustMySocks/Jamjams
-`c<N>s<M>.<domain>` sibling nodes (`s1..s5`, `s801`) unless `--no-siblings` is
-passed.
+active VPN via `scutil --nc` (falling back to Shadowrocket `MacPacketTunnel`
+sockets when `scutil --nc` has no real remote address), bypasses
+`198.18.0.0/15` fake-ip TUN DNS via direct `dig` / DoH, and expands
+JustMySocks/Jamjams `c<N>s<M>.<domain>` sibling nodes (`s1..s5`, `s801`) unless
+`--no-siblings` is passed.
 
 ```bash
 python3 bin/vpn_node_rank.py [options] [host ...]

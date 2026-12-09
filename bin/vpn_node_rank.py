@@ -10,9 +10,12 @@ Usage:
   vpn_node_rank.py --country US
 
 When no hosts are given, discovers the active VPN service via `scutil --nc`
-and expands JustMySocks/Jamjams `c<N>s<M>.<domain>` sibling nodes
-(s1..s5, s801). Runs probes in parallel (~3 s total) and looks up each
-node's Country (City) via ip-api.com without disconnecting the active VPN.
+(falling back to Shadowrocket `MacPacketTunnel` sockets when `scutil --nc`
+has no real remote address) and expands JustMySocks/Jamjams `c<N>s<M>.<domain>`
+sibling nodes (s1..s5, s801). Automatically bypasses `198.18.0.0/15` fake-ip
+TUN DNS via direct `dig` / DoH when system DNS returns a fake-ip. Runs probes
+in parallel (~3 s total) and looks up each node's Country (City) via
+ip-api.com without disconnecting the active VPN.
 
 Exit codes:
   0 = active node (or best explicit host) has packet loss below --loss-warn
@@ -21,6 +24,7 @@ Exit codes:
 """
 
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import ipaddress
 import json
@@ -29,12 +33,21 @@ import shutil
 import socket
 import subprocess
 import sys
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 DEFAULT_CANARY = "223.5.5.5"
 DEFAULT_SIBLING_SUFFIXES = ("s1", "s2", "s3", "s4", "s5", "s801")
 TUNNEL_IF_PREFIXES = ("utun", "tun", "ppp", "ipsec", "lo")
+FAKE_IP_NET = ipaddress.ip_network("198.18.0.0/15")
+DEFAULT_BYPASS_DNS = ("223.5.5.5", "1.1.1.1", "8.8.8.8")
+DOH_RESOLVE_URL = "https://dns.google/resolve?name=%s&type=A"
+PACKET_TUNNEL_PROCS = ("MacPacketTunnel",)
 GEO_BATCH_URL = "http://ip-api.com/batch?fields=status,countryCode,city,query"
+
+_LSOF_REMOTE_RE = re.compile(
+    r"\b(TCP|UDP)\s+\S+->(\[[^\]]+\]|[^:\s]+):(\d+)(?:\s+\((\w+)\))?"
+)
 
 _CONNECTED_RE = re.compile(
     r'^\*\s+\(Connected\)\s+([0-9A-Fa-f-]+)\s+.*?"([^"]+)"'
@@ -248,6 +261,74 @@ def detect_physical_iface():
     return parse_physical_iface(out)
 
 
+def is_fake_ip(addr):
+    """Return True if addr is an IPv4 address in the 198.18.0.0/15 fake-ip range."""
+    try:
+        return ipaddress.IPv4Address(addr) in FAKE_IP_NET
+    except ValueError:
+        return False
+
+
+def _is_external_ipv4(addr):
+    """Return True if addr is a globally routable IPv4 address outside fake-ip space."""
+    try:
+        ip = ipaddress.IPv4Address(addr)
+    except ValueError:
+        return False
+    return ip.is_global and ip not in FAKE_IP_NET
+
+
+def _lsof_external_peer(line):
+    """Extract an active external IPv4 peer from one `lsof -nP -i` line."""
+    match = _LSOF_REMOTE_RE.search(line)
+    if not match:
+        return None
+    proto, host, port, state = match.groups()
+    if proto == "TCP" and state not in ("ESTABLISHED", "SYN_SENT"):
+        return None
+    if proto == "UDP" and port == "53":
+        return None
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
+    return host if _is_external_ipv4(host) else None
+
+
+def parse_packet_tunnel_remote(lsof_out):
+    """Return the dominant external IPv4 peer from packet-tunnel socket output."""
+    counts = Counter()
+    for line in lsof_out.splitlines():
+        peer = _lsof_external_peer(line)
+        if peer:
+            counts[peer] += 1
+    if not counts:
+        return None
+    return min(counts, key=lambda ip: (-counts[ip], ip))
+
+
+def detect_packet_tunnel_remote():
+    """Inspect Shadowrocket's packet-tunnel sockets on macOS for its active upstream IP."""
+    if sys.platform != "darwin":
+        return None
+    if not shutil.which("pgrep") or not shutil.which("lsof"):
+        return None
+    for proc in PACKET_TUNNEL_PROCS:
+        pids_out = subprocess.run(
+            ["pgrep", "-x", proc], capture_output=True, text=True, timeout=5
+        ).stdout.split()
+        if not pids_out:
+            continue
+        lsof_out = subprocess.run(
+            ["lsof", "-nP", "-i", "-a", "-p", ",".join(pids_out)],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        ).stdout
+        remote = parse_packet_tunnel_remote(lsof_out)
+        if remote:
+            return remote
+    return None
+
+
 def detect_active_vpn():
     """Return (service_name, remote_host) for the connected macOS VPN, or (None, None)."""
     if sys.platform != "darwin" or not shutil.which("scutil"):
@@ -265,21 +346,96 @@ def detect_active_vpn():
         text=True,
         timeout=5,
     ).stdout
-    return name, parse_remote_address(show_out)
+    remote = parse_remote_address(show_out)
+    if not _looks_like_target(remote) and not _looks_like_target(name):
+        remote = detect_packet_tunnel_remote() or remote
+    return name, remote
 
 
-def resolve_ipv4(host):
+def parse_dig_ipv4(text):
+    """Return the first non-fake-ip IPv4 address from `dig +short` output."""
+    for line in text.splitlines():
+        cand = line.strip()
+        try:
+            ip = ipaddress.IPv4Address(cand)
+        except ValueError:
+            continue
+        if ip not in FAKE_IP_NET:
+            return str(ip)
+    return None
+
+
+def _resolve_via_dig(host, dns_servers):
+    """Query explicit DNS servers via `dig` to bypass fake-ip TUN DNS."""
+    if not shutil.which("dig"):
+        return None
+    for server in dns_servers:
+        try:
+            proc = subprocess.run(
+                ["dig", "+short", "+time=2", "+tries=1", "@%s" % server, host, "A"],
+                capture_output=True,
+                text=True,
+                timeout=4,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        ip = parse_dig_ipv4(proc.stdout)
+        if ip:
+            return ip
+    return None
+
+
+def _resolve_via_doh(host, timeout=4):
+    """Resolve host A record via Google DoH JSON API, ignoring fake-ips."""
+    req = Request(
+        DOH_RESOLVE_URL % quote(host, safe=""),
+        headers={"Accept": "application/dns-json"},
+    )
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+    for ans in payload.get("Answer") or []:
+        if ans.get("type") != 1:
+            continue
+        data = str(ans.get("data") or "").strip()
+        try:
+            ip = ipaddress.IPv4Address(data)
+        except ValueError:
+            continue
+        if ip not in FAKE_IP_NET:
+            return str(ip)
+    return None
+
+
+def resolve_bypass_ipv4(host, dns_servers=DEFAULT_BYPASS_DNS):
+    """Resolve host to a real IPv4 address bypassing system/TUN fake-ip DNS."""
+    return _resolve_via_dig(host, dns_servers) or _resolve_via_doh(host)
+
+
+def resolve_ipv4(host, dns_servers=None):
     """Resolve host to an IPv4 address string, or return (None, error)."""
     try:
         ipaddress.IPv4Address(host)
         return host, None
     except ValueError:
         pass
+    if dns_servers is not None:
+        ip = resolve_bypass_ipv4(host, dns_servers=dns_servers)
+        return (ip, None) if ip else (None, "bypass dns failed")
     try:
         infos = socket.getaddrinfo(host, None, socket.AF_INET)
     except OSError as exc:
         return None, str(exc)
-    return infos[0][4][0], None
+    addrs = [info[4][0] for info in infos]
+    for addr in addrs:
+        if not is_fake_ip(addr):
+            return addr, None
+    ip = resolve_bypass_ipv4(host)
+    if ip:
+        return ip, None
+    return None, "fake-ip %s (TUN DNS bypass failed)" % addrs[0]
 
 
 def build_ping_cmd(ip, iface, count, interval, timeout, platform=None):
