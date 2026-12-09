@@ -1,6 +1,6 @@
 ---
 name: consolidate-docs
-description: Audit and consolidate repo Markdown docs — extract concise living specs under docs/, archive point-in-time findings and action items to docs/research/, update cross-references and build ignores, and verify gates. Use when docs feel scattered, duplicated, or drifted from live code.
+description: Audit and consolidate repo Markdown docs — keep lower-kebab-case living specs under docs/, archive point-in-time findings and action items to docs/research/, move docs with deterministic reference rewriting, enforce portable links, and verify gates. Use when docs feel scattered, duplicated, or drifted from live code.
 argument-hint: "[optional scope, e.g. 'nas' or 'all']"
 ---
 
@@ -10,21 +10,34 @@ Keep `docs/` crisp under a two-tier documentation structure:
 
 - **`docs/` (top-level):** Lean living subsystem specs and runbooks (e.g.
   `gates.md`, `ci-gotchas.md`, `nas-strategy.md`) using lower-kebab-case
-  filenames (`tools/__tests__/test_docs_naming.py`).
+  filenames (`tools/__tests__/test_docs_naming.py` and `make docs-check`).
 - **`docs/research/`:** Point-in-time investigation findings, superseded
   designs, and archived work-order history.
 
 Optional scope from user: `{{args}}`.
 
-## 1. Fast single-pass inventory
+## 1. Audit the current structure
 
-Run one in-memory Python scan over `git ls-files` instead of spawning per-file
-`git grep` loops (keeps the audit `<1s`):
+Run the deterministic gate before editing:
+
+```bash
+make docs-check
+```
+
+It validates the two-tier layout, lowercase kebab-case prose filenames,
+repo-local Markdown links in living documentation, and portable citations
+(machine-specific `file://` links are rejected outside code examples). If
+`docs/README.md` exists, every top-level living doc must be linked there.
+Historical `docs/research/` prose remains readable but is not treated as a live
+link contract.
+
+For content inventory, run one in-memory Python scan over `git ls-files`
+instead of spawning per-file `git grep` loops:
 
 ```bash
 python3 -c '
 import glob, os, subprocess
-paths = sorted(glob.glob("docs/*.md") + glob.glob("docs/research/*.md"))
+paths = sorted(glob.glob("docs/**/*.md", recursive=True))
 tracked = subprocess.run(["git", "ls-files"], capture_output=True, text=True).stdout.splitlines()
 corpus = {}
 for t in tracked:
@@ -48,9 +61,9 @@ for p in paths:
 ```
 
 If `{{args}}` narrows the scope, focus on the matching cluster; otherwise audit
-all top-level `docs/*.md` files.
+the complete docs tree.
 
-## 2. Classify into the two-tier architecture
+## 2. Classify by lifetime and audience
 
 1. **Keep at top-level `docs/`:** Focused living specs, CI/gate runbooks, and
    active in-progress plans.
@@ -69,20 +82,30 @@ all top-level `docs/*.md` files.
 Present the classification table and confirm with the user before moving or
 deleting files unless they already asked to execute directly.
 
-## 3. Move, rewrite, and update every reference
+## 3. Move with deterministic reference rewriting
 
-- Use plain `mv` and `rm` (not `git mv` / `git rm`) when leaving changes unstaged
-  for user review.
-- Keep top-level `docs/*.md` filenames strictly lower-kebab-case
-  (`tools/__tests__/test_docs_naming.py`).
-- Grep repo-wide for every moved or deleted filename (`git grep -n -E '<pat>'`),
-  explicitly checking `.prettierignore`, `Makefile`, `.github/workflows/`,
-  `AGENTS.md`, `.agents/skills/*/SKILL.md`, active `docs/*.md`, and
-  `tools/__tests__/test_doc_tool_references.py`.
-- Note: unanchored `research/` in `.prettierignore` also ignores
-  `.agents/skills/research/`.
-- Run `python3 tools/sync_commands.py` after any edit under `.agents/skills/` so
-  `.claude/commands/` stays fresh.
+Do not hand-edit references one file at a time. Preview each move, review the
+reported files, then apply it:
+
+```bash
+PY=/Users/lz/dev/.venv/bin/python3
+"$PY" tools/doc_structure.py move OLD_PATH NEW_PATH
+"$PY" tools/doc_structure.py move OLD_PATH NEW_PATH --apply
+```
+
+Use repository-relative paths under `docs/` or `docs/research/`. The utility
+moves without staging, rewrites tracked literal paths and relative Markdown
+links, preserves external HTTP URLs and fragments, and refuses missing sources,
+collisions, invalid names, and unsupported directories. For deletions, use
+plain `rm`, preserve durable facts, then run `make docs-check` and inspect
+every reported stale reference.
+
+Keep top-level `docs/*.md` filenames strictly lower-kebab-case
+(`tools/__tests__/test_docs_naming.py`). Note: unanchored `research/` in
+`.prettierignore` also ignores `.agents/skills/research/`.
+
+Run `python3 tools/sync_commands.py` after any edit under `.agents/skills/` so
+`.claude/commands/` stays fresh.
 
 ## 4. Format and verify gates
 
@@ -94,8 +117,9 @@ deleting files unless they already asked to execute directly.
     outside `**bold**` spans)
   - `npx prettier --write <files>`
 - Run targeted checks first:
+  - `make docs-check`
   - `make sync-check`
-  - `"$PY" -m pytest tools/__tests__/test_skills.py tools/__tests__/test_doc_tool_references.py tools/__tests__/test_docs_naming.py -q`
+  - `"$PY" -m pytest tools/__tests__/test_doc_structure.py tools/__tests__/test_skills.py tools/__tests__/test_doc_tool_references.py tools/__tests__/test_docs_naming.py -q`
 - Run the host verification gates solo:
   `PY=/Users/lz/dev/.venv/bin/python3 make lint thinking-check bot-pr-check type test test-py sync-check`
   (run `make precommit-docker` on macOS only when code or raw-socket tests

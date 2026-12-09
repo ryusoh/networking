@@ -120,6 +120,20 @@ currency `$` prose untouched). Measured **1 violation** on day one
 in place via `--fix`, zero violations afterwards. Tests live in
 `tools/__tests__/test_check_md_latex.py` (run by `make test-py`).
 
+## Documentation-structure gate (`make docs-check`)
+
+`make docs-check` runs `tools/doc_structure.py check`, a stdlib-only audit of
+living documentation. It enforces the `docs/*.md` plus `docs/research/**/*.md`
+layout, lowercase kebab-case prose filenames, resolvable repo-local Markdown
+links, portable citations (no machine-specific `file://` links outside code
+examples), and `docs/README.md` coverage when that index exists. Historical
+research prose remains readable but is not treated as a live link contract.
+The target is wired into `make lint`, hence both `make precommit` and
+`make precommit-fix`. Measured zero violations on the existing docs tree; a
+broken-link probe fails the gate and `git restore` returns it to green.
+`tools/doc_structure.py move` provides a dry-run-by-default move command that rewrites repo-local references and
+relative links. Tests live in `tools/__tests__/test_doc_structure.py`.
+
 ## Mutation testing (NON-BLOCKING scaffold)
 
 `make mutate-js` (StrykerJS, `stryker.config.mjs`) and `make mutate-py`

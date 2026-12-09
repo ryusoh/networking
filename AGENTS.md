@@ -96,27 +96,28 @@ for it.
 
 ## Commands — prefer `make` (matches CI)
 
-| Need                                     | Command                                  |
-| ---------------------------------------- | ---------------------------------------- |
-| Full gate, check-only (what CI runs)     | `make precommit`                         |
-| Full gate, auto-fixing format and lint   | `make precommit-fix`                     |
-| Full gate in Docker (macOS/CI parity)    | `make precommit-docker`                  |
-| JS lint / format                         | `make lint` / `make fmt-check`           |
-| Markdown box-alignment check / fix       | `make md-box-check` / `make lint-fix`    |
-| Markdown LaTeX formatting check / fix    | `make md-latex-check` / `make lint-fix`  |
-| Dependency-structure gate (JS)           | `make depcheck`                          |
-| Stream-of-consciousness gate             | `make thinking-check`                    |
-| Bot PR hygiene gate (bot commits)        | `make bot-pr-check`                      |
-| Jest with coverage (floor-gated)         | `make test`                              |
-| Python tests + coverage (floor-gated)    | `make test-py`                           |
-| JS type-check (JSDoc, blocking)          | `make type`                              |
-| Mutation smoke, JS / Python (non-gated)  | `make mutate-js` / `make mutate-py`      |
-| Rank least-covered files                 | `python3 bin/coverage_rank.py --limit 5` |
-| Worktree snapshot guard (unchanged tree) | `python3 tools/gate_guard.py snapshot`   |
-| Prior PRs / accept rates                 | `python3 tools/prior_prs.py [--stats]`   |
-| Scoped Jest while iterating              | `npx jest <path>`                        |
-| Pull an extension (retriever)            | `make pull ID=<extension_id>`            |
-| Regenerate / drift-check Claude commands | `python3 tools/sync_commands.py`         |
+| Need                                        | Command                                  |
+| ------------------------------------------- | ---------------------------------------- |
+| Full gate, check-only (what CI runs)        | `make precommit`                         |
+| Full gate, auto-fixing format and lint      | `make precommit-fix`                     |
+| Full gate in Docker (macOS/CI parity)       | `make precommit-docker`                  |
+| JS lint / format                            | `make lint` / `make fmt-check`           |
+| Markdown box-alignment check / fix          | `make md-box-check` / `make lint-fix`    |
+| Markdown LaTeX formatting check / fix       | `make md-latex-check` / `make lint-fix`  |
+| Dependency-structure gate (JS)              | `make depcheck`                          |
+| Documentation structure and reference audit | `make docs-check`                        |
+| Stream-of-consciousness gate                | `make thinking-check`                    |
+| Bot PR hygiene gate (bot commits)           | `make bot-pr-check`                      |
+| Jest with coverage (floor-gated)            | `make test`                              |
+| Python tests + coverage (floor-gated)       | `make test-py`                           |
+| JS type-check (JSDoc, blocking)             | `make type`                              |
+| Mutation smoke, JS / Python (non-gated)     | `make mutate-js` / `make mutate-py`      |
+| Rank least-covered files                    | `python3 bin/coverage_rank.py --limit 5` |
+| Worktree snapshot guard (unchanged tree)    | `python3 tools/gate_guard.py snapshot`   |
+| Prior PRs / accept rates                    | `python3 tools/prior_prs.py [--stats]`   |
+| Scoped Jest while iterating                 | `npx jest <path>`                        |
+| Pull an extension (retriever)               | `make pull ID=<extension_id>`            |
+| Regenerate / drift-check Claude commands    | `python3 tools/sync_commands.py`         |
 
 - **Gate noise:** `make precommit` and `precommit-fix` exit 0 amid expected
   stderr noise; judge by exit code and summary lines. See `docs/ci-gotchas.md`
@@ -180,12 +181,13 @@ Full gate internals live in `docs/gates.md`. Key invariants:
   `bin/*.sh` scripts running on macOS `/bin/bash` 3.2: expand possibly-empty
   arrays as `${arr[@]+"${arr[@]}"}` under `set -u`, use BSD `stat -f%z <file>`,
   and note macOS `ping` uses `-t <seconds>` and `-W <milliseconds>`.
-- `docs/` — lower-kebab-case subsystem docs (`tools/__tests__/test_docs_naming.py`):
-  `gates.md`, `ci-gotchas.md`, `ebpf-research.md`, `nas-strategy.md`,
-  `vpn-diagnostics.md`, and `docs/research/*.md`.
+- `docs/` — lower-kebab-case subsystem docs (`tools/__tests__/test_docs_naming.py`
+  and `make docs-check`): `gates.md`, `ci-gotchas.md`, `ebpf-research.md`,
+  `nas-strategy.md`, `vpn-diagnostics.md`, and `docs/research/*.md`.
 - `tools/` — shared repo tooling (`gate_guard.py`, `check_thinking_comments.py`,
   `check_bot_pr_hygiene.py`, `check_md_boxes.py`, `check_md_latex.py`,
-  `sync_commands.py`, `prior_prs.py`, `task_harness.py`, `tools/research/`).
+  `sync_commands.py`, `doc_structure.py` (`make docs-check`), `prior_prs.py`,
+  `task_harness.py`, `tools/research/`).
   Script paths in `AGENTS.md` and skills are verified by
   `tools/__tests__/test_doc_tool_references.py`.
 - `research/` — courseware data, chunk manifests, Anki pipeline state, and

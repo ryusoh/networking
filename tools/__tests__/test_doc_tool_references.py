@@ -59,6 +59,7 @@ def test_core_infrastructure_tools_exist():
         "tools/check_md_boxes.py",
         "tools/check_md_latex.py",
         "tools/sync_commands.py",
+        "tools/doc_structure.py",
         "bin/coverage_rank.py",
     ]
 
