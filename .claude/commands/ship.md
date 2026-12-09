@@ -46,6 +46,26 @@ rather than creating an unrequested branch/PR.
 3. **Ask for explicit user acknowledgement before pushing.**
 4. Push: `git push origin <primary-branch>`.
 
+## Shipping via a GitHub PR
+
+When the change ships as a PR (branch off `main` per AGENTS.md):
+
+1. Push the branch and open the PR with explicit head/base:
+   `gh pr create --head <branch> --base main --title ... --body ...` —
+   gh can resolve the wrong head in shared checkouts, so pass both flags.
+   Title is a Conventional Commit subject ≤ 72 chars (squash merges use it
+   verbatim); the body carries what & why, the subproject, verification
+   commands with pasted results, and the live/hardware verdict.
+2. Wait for green with `gh pr checks <N> --repo ryusoh/networking --watch`
+   (exits non-zero on failure; background it for long suites). Never parse
+   the checks table yourself — check names contain spaces (e.g.
+   "Analyze (actions)") and break naive field-splitting loops, which can
+   spin forever while everything is already green.
+3. Merge: `gh pr merge <N> --squash --delete-branch`.
+4. Sync the checkout: `git checkout main && git pull --ff-only`, then delete
+   the local branch (`git branch -d`; use `-D` if an older git refuses
+   after a squash merge).
+
 ## Shipping multiple open PRs
 
 1. List open PR branches (`gh pr list --state open`).
