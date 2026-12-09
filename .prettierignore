@@ -9,6 +9,8 @@ coverage/
 .ccache/
 nas_proxy/out/
 adblock/dist/
+# Gitignored agent cache (sibling-repo sync copies) — not format targets
+.agents/state/
 
 # Mutation-testing artifacts (non-blocking scaffold: make mutate-js / mutate-py)
 reports/
