@@ -1,5 +1,5 @@
 # Usage: make pull ID=<extension_id>
-.PHONY: pull precommit precommit-fix precommit-docker fmt fmt-check lint docs-check depcheck lint-fix md-box-check md-latex-check install-dev test test-py type tm-repair sync-check thinking-check bot-pr-check mutate-js mutate-py
+.PHONY: pull precommit precommit-fix precommit-docker fmt fmt-check lint docs-check depcheck lint-fix md-box-check md-latex-check install-dev test test-py type tm-repair sync-check thinking-check bot-pr-check mutate-js mutate-py prune-sync-caches
 
 NODE_BIN = $(if $(wildcard ./node_modules/.bin/$(1)),./node_modules/.bin/$(1),npx --yes $(1))
 PRETTIER_CACHE := --cache --cache-location node_modules/.cache/prettiercache
@@ -160,6 +160,9 @@ test-ebpf:
 test-nas:
 	@echo "Running C-based NAS Tool Tests..."
 	@make -C nas_proxy test
+
+prune-sync-caches:
+	@$(PY) tools/prune_sync_caches.py prune
 
 build-nas-tools:
 	@echo "Building C-based NAS tools..."
