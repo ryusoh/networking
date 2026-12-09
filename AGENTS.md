@@ -127,7 +127,12 @@ for it.
   `lan_scanner`, `speedtest`) first, then runs pytest over `nas_proxy`,
   `retriever`, `vps_kernel_proxy`, `nas_tools`, `bin`, and `tools`. Pass
   `PY=/Users/lz/dev/.venv/bin/python3` on macOS if system `python3` lacks
-  `pytest`/`xenon` (or install `requirements-dev.txt`).
+  `pytest`/`xenon` (or install `requirements-dev.txt`). A prior
+  `precommit-docker` run can leave Linux-arch binaries in the checkout, so
+  `make` skips rebuilding and test-py/test-nas fail with
+  `Exec format error` — fix with
+  `make -C nas_tools clean all && make -C nas_proxy clean`
+  (`docs/ci-gotchas.md`).
 
 ## Quality gates and CI environment
 
