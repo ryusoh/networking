@@ -1,5 +1,5 @@
 # Usage: make pull ID=<extension_id>
-.PHONY: pull precommit precommit-fix precommit-docker fmt fmt-check lint depcheck lint-fix md-box-check md-latex-check install-dev test test-py type tm-repair sync-check thinking-check bot-pr-check mutate-js mutate-py
+.PHONY: pull precommit precommit-fix precommit-docker fmt fmt-check lint docs-check depcheck lint-fix md-box-check md-latex-check install-dev test test-py type tm-repair sync-check thinking-check bot-pr-check mutate-js mutate-py
 
 NODE_BIN = $(if $(wildcard ./node_modules/.bin/$(1)),./node_modules/.bin/$(1),npx --yes $(1))
 PRETTIER_CACHE := --cache --cache-location node_modules/.cache/prettiercache
@@ -83,7 +83,7 @@ fmt:
 fmt-check:
 	@$(call NODE_BIN,prettier) --check $(PRETTIER_CACHE) .
 
-lint: depcheck md-box-check md-latex-check
+lint: docs-check depcheck md-box-check md-latex-check
 	@$(call NODE_BIN,eslint) .
 	@# Complexity ratchet: xenon fails if the average/worst cyclomatic-complexity
 	@# rank regresses past these ceilings (current: average A, worst block C).
@@ -103,6 +103,11 @@ md-box-check:
 # Markdown LaTeX formatting gate (stdlib-only).
 md-latex-check:
 	@$(PY) tools/check_md_latex.py
+
+# Documentation-structure gate (stdlib-only): two-tier docs layout, kebab-case
+# prose names, portable repo-local links, and docs/README.md coverage when present.
+docs-check:
+	@$(PY) tools/doc_structure.py check
 
 # Dependency-structure gate (JS): no circular deps; production source never
 # imports tests. Rules: .dependency-cruiser.cjs
