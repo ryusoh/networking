@@ -1,5 +1,12 @@
 # Autonomous Research & Curriculum Agent: System Architecture and Technical Specification
 
+> **Design-time architecture spec for the `research/` pipeline.** For current
+> operating procedures, the canonical skills are
+> [`.agents/skills/research-agent/SKILL.md`](../../.agents/skills/research-agent/SKILL.md)
+> and [`.agents/skills/anki/SKILL.md`](../../.agents/skills/anki/SKILL.md); the
+> pipeline CLI contract lives in
+> [anki-card-pipeline-spec.md](anki-card-pipeline-spec.md).
+
 ## 1. System Overview and Engineering Philosophy
 
 This specification defines the architectural design, subsystem boundaries, and data contracts for an autonomous Research and Curriculum Agent system engineered to ingest, index, synthesize, and evaluate computer networking and distributed systems courseware located within the `research/` directory tree.
