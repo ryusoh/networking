@@ -15,6 +15,7 @@ scripts in `bin/`. For the underlying 2026-07-28 investigation and TCP-over-TCP
 | Ping and DNS work, HTTPS/TLS handshakes hang or drop large packets               | `bin/vpn-mtu-check`               | Run `bin/vpn-mtu-check --fix`                                      |
 | Cannot tell whether failure is DNS, proxy path, rule/node, or remote host        | `bin/proxy_path_diag.py <host>`   | Follow verdict (`dns` / `proxy-path` / `rule-or-node` / `host-up`) |
 | Flipping proxy nodes in UI until a blocked host answers                          | `bin/proxy_watch.py <host>`       | Watch per-poll status lines until exit 0                           |
+| App/installer update loops forever ("installing updates") while proxy/TUN active | `bin/resumable_fetch.py`          | Pre-fetch the stalled asset with resume, then relaunch the app     |
 | Video stalls despite high parallel speedtest results                             | `bin/stream-check --watch <port>` | Pick node with fewest sub-540p seconds                             |
 | Choosing the cleanest upstream VPN node on lossy paths                           | `bin/vpn_node_rank.py`            | Rank sibling nodes directly over physical interface                |
 
@@ -116,6 +117,31 @@ python3 bin/proxy_watch.py <host> [--interval S] [--url URL]
 Default `--interval` is `10` seconds; default `--url` is `https://<host>/`.
 Exit codes: `0` host became reachable, `130` interrupted, `2` usage error.
 
+### `bin/resumable_fetch.py`
+
+Fetches one large asset through a proxy path that drops transfers, using
+`curl -C -` so every attempt continues from the bytes already on disk. Bootstrap
+updaters that cannot resume (install4j/JNLP launchers, Electron auto-updaters)
+restart the same object from byte 0 on each launch, so a repeatedly dropped
+90 MB download looks like an infinite "installing updates" loop.
+
+```bash
+python3 bin/resumable_fetch.py <url> [-o PATH] [--proxy SPEC] [--expect-bytes N] \
+    [--sha256 HEX] [--retries N] [--stall-seconds S] [--quiet]
+```
+
+- `--proxy`: port (`1082`) or URL (`http://127.0.0.1:1082`, `socks5h://...`);
+  default is direct. Use the same path the app uses, from `proxy_path_diag.py`.
+- `--stall-seconds`: abort an attempt after N seconds below 1 KB/s (default 30)
+  so a silent stall retries instead of hanging.
+- `--expect-bytes` / `--sha256`: checked after the final attempt; a mismatch is
+  a failure, not a retry.
+- Prints one line of JSON (`path`, `bytes`, `attempts`, `seconds`,
+  `bytes_per_second`, `verified`).
+
+Exit codes: `0` fetched and verified, `1` failed or verification mismatch,
+`2` usage error.
+
 ### `bin/vpn_node_rank.py`
 
 Ranks VPN upstream servers directly over the physical interface (bypassing
@@ -145,6 +171,11 @@ node found, `2` usage or discovery error.
 - **Benchmark freeze rate, not parallel speedtests:** pick nodes by fewest
   sub-540p seconds in `bin/stream-check --watch` at watching hours rather than
   aggregate speedtest throughput.
+- **Do not quit a stalled app update:** a bootstrap updater without resume
+  support restarts the current object from byte 0, so quitting mid-download
+  repeats the same work on every launch. Watch the staging `*.tmp` size or the
+  updater log to tell "slow" from "stuck", then pre-fetch the object with
+  `bin/resumable_fetch.py` and relaunch.
 - **Self-hosted QUIC alternative:** when upstream paths remain lossy, moving the
   tunnel to a QUIC-based protocol (Hysteria2 or TUIC) on your own VPS replaces
   multi-second TCP RTO stalls with fast Probe Timeout (PTO) probes; see
