@@ -16,6 +16,7 @@ scripts in `bin/`. For the underlying 2026-07-28 investigation and TCP-over-TCP
 | Cannot tell whether failure is DNS, proxy path, rule/node, or remote host        | `bin/proxy_path_diag.py <host>`   | Follow verdict (`dns` / `proxy-path` / `rule-or-node` / `host-up`) |
 | Flipping proxy nodes in UI until a blocked host answers                          | `bin/proxy_watch.py <host>`       | Watch per-poll status lines until exit 0                           |
 | App/installer update loops forever ("installing updates") while proxy/TUN active | `bin/resumable_fetch.py`          | Pre-fetch the stalled asset with resume, then relaunch the app     |
+| thinkorswim stuck on "installing updates" after a proxy drop                     | `bin/tos-launch`                  | Probe the path; starts with `skip_update` when it is dead          |
 | Video stalls despite high parallel speedtest results                             | `bin/stream-check --watch <port>` | Pick node with fewest sub-540p seconds                             |
 | Choosing the cleanest upstream VPN node on lossy paths                           | `bin/vpn_node_rank.py`            | Rank sibling nodes directly over physical interface                |
 
@@ -142,6 +143,31 @@ python3 bin/resumable_fetch.py <url> [-o PATH] [--proxy SPEC] [--expect-bytes N]
 Exit codes: `0` fetched and verified, `1` failed or verification mismatch,
 `2` usage error.
 
+### `bin/tos-launch`
+
+Starts thinkorswim without the launcher's update loop. The launcher fetches the
+update index before it starts the client; when the proxy path is dead the fetch
+fails, the launcher falls back to the update path, that fails too, and the
+window sits on "installing updates" indefinitely. The launcher honours a literal
+`skip_update` argument (`com.devexperts.jnlp.UpdateManager`) that skips the
+check and starts the installed version.
+
+```bash
+bin/tos-launch                 # probe the path, then start the app
+bin/tos-launch --skip-update   # always start with skip_update
+bin/tos-launch --check         # report path state only; start nothing
+bin/tos-launch --proxy URL     # probe URL instead of the scutil system proxy
+```
+
+One canary request (8 s) picks the mode: alive → normal launch, so the update
+check still runs; dead → `open -a thinkorswim.app --args skip_update`, so the
+updater cannot block startup. The app opens either way, but login still needs a
+working proxy, so repair the tunnel before signing in. `open` ignores `--args`
+when thinkorswim is already running.
+
+Exit codes: `0` started, or `--check` saw a live path; `1` nothing started (dead
+path under `--check`, missing app bundle, launch failure); `2` usage error.
+
 ### `bin/vpn_node_rank.py`
 
 Ranks VPN upstream servers directly over the physical interface (bypassing
@@ -175,7 +201,9 @@ node found, `2` usage or discovery error.
   support restarts the current object from byte 0, so quitting mid-download
   repeats the same work on every launch. Watch the staging `*.tmp` size or the
   updater log to tell "slow" from "stuck", then pre-fetch the object with
-  `bin/resumable_fetch.py` and relaunch.
+  `bin/resumable_fetch.py` and relaunch. If the updater is already looping,
+  `bin/tos-launch` starts the installed version with `skip_update` while you
+  repair the proxy path.
 - **Self-hosted QUIC alternative:** when upstream paths remain lossy, moving the
   tunnel to a QUIC-based protocol (Hysteria2 or TUIC) on your own VPS replaces
   multi-second TCP RTO stalls with fast Probe Timeout (PTO) probes; see
