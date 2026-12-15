@@ -1,0 +1,71 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(head:*)",
+      "Bash(tail:*)",
+      "Bash(wc:*)",
+      "Bash(find:*)",
+      "Bash(grep:*)",
+      "Bash(git status:*)",
+      "Bash(git ls-files:*)",
+      "Bash(git log:*)",
+      "Bash(git shortlog:*)",
+      "Bash(git diff:*)",
+      "Bash(make precommit:*)",
+      "Bash(make precommit-fix:*)",
+      "Bash(make lint:*)",
+      "Bash(make lint-fix:*)",
+      "Bash(make fmt:*)",
+      "Bash(make fmt-check:*)",
+      "Bash(make docs-check:*)",
+      "Bash(make depcheck:*)",
+      "Bash(make type:*)",
+      "Bash(make test:*)",
+      "Bash(make test-py:*)",
+      "Bash(make sync-check:*)",
+      "Bash(make thinking-check:*)",
+      "Bash(make bot-pr-check:*)",
+      "Bash(npx jest:*)",
+      "Bash(npx eslint:*)",
+      "Bash(npx prettier:*)",
+      "Bash(npx tsc:*)",
+      "Bash(/Users/lz/dev/.venv/bin/python3 -m pytest:*)",
+      "Bash(/Users/lz/dev/.venv/bin/black:*)",
+      "Bash(/Users/lz/dev/.venv/bin/ruff:*)"
+    ],
+    "deny": [],
+    "ask": []
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cmd=$(jq -r '.tool_input.command // empty'); if printf '%s' \"$cmd\" | grep -qE '(^|[;&|[:space:]])git[[:space:]]+(reset[[:space:]]+--hard|clean[[:space:]]+-[a-zA-Z]*f|checkout[[:space:]]+--[[:space:]]+\\.|commit[[:space:]].*--no-verify|push[[:space:]].*--no-verify)'; then echo \"Blocked: destructive git reset/clean or --no-verify requires explicit user OK.\" >&2; exit 2; fi; exit 0"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *.js|*.css|*.md|*.json) [ -f \"$f\" ] && npx prettier --write \"$f\" >/dev/null 2>&1 ;; esac; exit 0",
+            "statusMessage": "Formatting with prettier"
+          },
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *.py) if [ -f \"$f\" ] && [ -x /Users/lz/dev/.venv/bin/black ]; then /Users/lz/dev/.venv/bin/black -q \"$f\" >/dev/null 2>&1; [ -x /Users/lz/dev/.venv/bin/ruff ] && /Users/lz/dev/.venv/bin/ruff check --fix -q \"$f\" >/dev/null 2>&1; fi ;; esac; exit 0",
+            "statusMessage": "Formatting Python with black/ruff"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,10 +1,10 @@
-"""Sync commands from .agents/skills to .claude/commands.
+"""Sync commands, rules, and settings from .agents/ to .claude/.
 
-`.agents/skills/<name>/SKILL.md` is the canonical source — the open Agent
-Skills format, read natively by Antigravity, Kimi, and Codex.
-`.claude/commands/*.md` is generated from it for Claude Code. Edit the
-SKILL.md files, never the generated commands; `make sync-check` fails the
-gate if the generated copy is stale.
+`.agents/skills/<name>/SKILL.md`, `.agents/rules/*.md`, and
+`.agents/settings.json` are the canonical sources. `.claude/commands/*.md`,
+`.claude/rules/*.md`, and `.claude/settings.json` are generated for Claude Code.
+Edit the `.agents/` sources, never the generated copies; `make sync-check` fails
+the gate if the generated copy is stale.
 """
 
 import os
@@ -15,7 +15,11 @@ from typing import Dict, Tuple
 # Constants
 WORKSPACE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILLS_DIR = os.path.join(WORKSPACE_ROOT, ".agents", "skills")
+RULES_DIR = os.path.join(WORKSPACE_ROOT, ".agents", "rules")
+SETTINGS_FILE = os.path.join(WORKSPACE_ROOT, ".agents", "settings.json")
 CLAUDE_DIR = os.path.join(WORKSPACE_ROOT, ".claude", "commands")
+CLAUDE_RULES_DIR = os.path.join(WORKSPACE_ROOT, ".claude", "rules")
+CLAUDE_SETTINGS_FILE = os.path.join(WORKSPACE_ROOT, ".claude", "settings.json")
 CLAUDE_SKILLS_LINK = os.path.join(WORKSPACE_ROOT, ".claude", "skills")
 
 
@@ -76,17 +80,56 @@ def main() -> None:
                 f.write(body)
                 f.write("\n")
 
+    sync_rules()
+    sync_settings()
     format_generated_commands()
     ensure_skills_symlink()
 
-    print("Successfully synchronized Agent Skills to Claude commands.")
+    print("Successfully synchronized Agent Skills, rules, and settings to Claude Code.")
+
+
+def _mirror_markdown_dir(src_dir: str, dst_dir: str) -> None:
+    """Mirror canonical *.md files from src_dir into dst_dir."""
+    if os.path.exists(dst_dir):
+        shutil.rmtree(dst_dir)
+    os.makedirs(dst_dir, exist_ok=True)
+
+    if not os.path.isdir(src_dir):
+        return
+
+    for entry in sorted(os.listdir(src_dir)):
+        if not entry.endswith(".md"):
+            continue
+        src = os.path.join(src_dir, entry)
+        if not os.path.isfile(src):
+            continue
+        dst = os.path.join(dst_dir, entry)
+        with open(src, "r", encoding="utf-8") as f_in:
+            content = f_in.read()
+        with open(dst, "w", encoding="utf-8") as f_out:
+            f_out.write(content)
+
+
+def sync_rules() -> None:
+    """Mirror canonical .agents/rules/*.md definitions into .claude/rules/."""
+    _mirror_markdown_dir(RULES_DIR, CLAUDE_RULES_DIR)
+
+
+def sync_settings() -> None:
+    """Mirror canonical .agents/settings.json into .claude/settings.json."""
+    if not os.path.isfile(SETTINGS_FILE):
+        return
+    os.makedirs(os.path.dirname(CLAUDE_SETTINGS_FILE), exist_ok=True)
+    shutil.copyfile(SETTINGS_FILE, CLAUDE_SETTINGS_FILE)
 
 
 def ensure_skills_symlink() -> None:
     """Ensure .claude/skills symlink exists pointing to ../.agents/skills."""
     claude_base = os.path.join(WORKSPACE_ROOT, ".claude")
     os.makedirs(claude_base, exist_ok=True)
-    if not os.path.exists(CLAUDE_SKILLS_LINK) and not os.path.islink(CLAUDE_SKILLS_LINK):
+    if not os.path.exists(CLAUDE_SKILLS_LINK) and not os.path.islink(
+        CLAUDE_SKILLS_LINK
+    ):
         try:
             os.symlink(os.path.join("..", ".agents", "skills"), CLAUDE_SKILLS_LINK)
         except OSError:
@@ -102,10 +145,20 @@ def format_generated_commands() -> None:
     (script stays stdlib-only).
     """
     local_prettier = os.path.join(WORKSPACE_ROOT, "node_modules", ".bin", "prettier")
+    targets = [CLAUDE_DIR, CLAUDE_RULES_DIR]
+    if os.path.isfile(CLAUDE_SETTINGS_FILE):
+        targets.append(CLAUDE_SETTINGS_FILE)
     cmd = (
-        [local_prettier, "--write", CLAUDE_DIR]
+        [local_prettier, "--write", "--ignore-path", ".prettierignore", *targets]
         if os.path.isfile(local_prettier)
-        else ["npx", "prettier", "--write", CLAUDE_DIR]
+        else [
+            "npx",
+            "prettier",
+            "--write",
+            "--ignore-path",
+            ".prettierignore",
+            *targets,
+        ]
     )
     try:
         subprocess.run(
@@ -116,7 +169,9 @@ def format_generated_commands() -> None:
             text=True,
         )
     except FileNotFoundError:
-        print("Warning: npx not found; skipping prettier formatting of generated commands.")
+        print(
+            "Warning: npx not found; skipping prettier formatting of generated commands."
+        )
     except subprocess.CalledProcessError as exc:
         print(f"Warning: prettier failed on generated commands:\n{exc.stderr}")
 
