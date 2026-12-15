@@ -2,6 +2,7 @@
 <html>
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
     <link rel="stylesheet" href="css/popup.css" />
   </head>
   <body>
@@ -13,17 +14,17 @@
     </div>
 
     <div class="section">
-      <select id="mode" style="width: 100%; padding: 5px">
+      <select id="mode" aria-label="Execution Mode">
         <option value="all">Run on all sites</option>
         <option value="selective">Run only on selected sites (Blacklist)</option>
       </select>
     </div>
 
     <div class="section">
-      <div style="display: flex; gap: 5px">
-        <button id="addWhitelist" style="background: #4caf50; font-size: 11px">Whitelist</button>
-        <button id="addBlacklist" style="background: #2196f3; font-size: 11px">Blacklist</button>
-        <button id="addJsBlock" style="background: #ff9800; font-size: 11px">Block JS</button>
+      <div class="site-actions">
+        <button id="addWhitelist" class="btn-whitelist">Whitelist</button>
+        <button id="addBlacklist" class="btn-blacklist">Blacklist</button>
+        <button id="addJsBlock" class="btn-jsblock">Block JS</button>
       </div>
     </div>
 

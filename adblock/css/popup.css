@@ -1,12 +1,94 @@
 /**
  * Bypass: AdBlock - Popup Styles
+ * Aligned with sibling Obsidian Monolith / Glass Dock design tokens
  */
+
+:root {
+  color-scheme: light dark;
+
+  --bg-color-light: #f6f8fa;
+  --bg-color-dark: #05070d;
+  --panel-bg-light: rgba(255, 255, 255, 0.85);
+  --panel-bg-dark: rgba(13, 18, 30, 0.78);
+  --control-bg-light: rgba(31, 35, 40, 0.06);
+  --control-bg-dark: rgba(50, 50, 50, 0.45);
+  --text-color-light: #1f2328;
+  --text-color-dark: #c9d1d9;
+  --border-color-light: rgba(31, 35, 40, 0.14);
+  --border-color-dark: rgba(109, 121, 155, 0.35);
+  --divider-color-light: rgba(31, 35, 40, 0.08);
+  --divider-color-dark: rgba(255, 255, 255, 0.06);
+  --green-light: #2da44e;
+  --green-dark: #34a853;
+  --blue-light: #0969da;
+  --blue-dark: #64b5f6;
+  --amber-light: #bf8700;
+  --amber-dark: #f0b90b;
+  --track-off-light: rgba(31, 35, 40, 0.22);
+  --track-off-dark: rgba(139, 148, 158, 0.35);
+  --focus-ring-light: rgba(9, 105, 218, 0.5);
+  --focus-ring-dark: rgba(255, 255, 255, 0.5);
+
+  --bg-color: var(--bg-color-light);
+  --panel-bg: var(--panel-bg-light);
+  --control-bg: var(--control-bg-light);
+  --text-color: var(--text-color-light);
+  --border-color: var(--border-color-light);
+  --divider-color: var(--divider-color-light);
+  --green-color: var(--green-light);
+  --blue-color: var(--blue-light);
+  --amber-color: var(--amber-light);
+  --track-off: var(--track-off-light);
+  --focus-ring: var(--focus-ring-light);
+  --panel-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  --scrollbar-track: #eaeef2;
+  --scrollbar-thumb: #6e7781;
+
+  @media (prefers-color-scheme: dark) {
+    --bg-color: var(--bg-color-dark);
+    --panel-bg: var(--panel-bg-dark);
+    --control-bg: var(--control-bg-dark);
+    --text-color: var(--text-color-dark);
+    --border-color: var(--border-color-dark);
+    --divider-color: var(--divider-color-dark);
+    --green-color: var(--green-dark);
+    --blue-color: var(--blue-dark);
+    --amber-color: var(--amber-dark);
+    --track-off: var(--track-off-dark);
+    --focus-ring: var(--focus-ring-dark);
+    --panel-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    --scrollbar-track: #0d1117;
+    --scrollbar-thumb: #484f58;
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg-color: light-dark(var(--bg-color-light), var(--bg-color-dark));
+    --panel-bg: light-dark(var(--panel-bg-light), var(--panel-bg-dark));
+    --control-bg: light-dark(var(--control-bg-light), var(--control-bg-dark));
+    --text-color: light-dark(var(--text-color-light), var(--text-color-dark));
+    --border-color: light-dark(var(--border-color-light), var(--border-color-dark));
+    --divider-color: light-dark(var(--divider-color-light), var(--divider-color-dark));
+    --green-color: light-dark(var(--green-light), var(--green-dark));
+    --blue-color: light-dark(var(--blue-light), var(--blue-dark));
+    --amber-color: light-dark(var(--amber-light), var(--amber-dark));
+    --track-off: light-dark(var(--track-off-light), var(--track-off-dark));
+    --focus-ring: light-dark(var(--focus-ring-light), var(--focus-ring-dark));
+    --scrollbar-track: light-dark(#eaeef2, #0d1117);
+    --scrollbar-thumb: light-dark(#6e7781, #484f58);
+  }
+
+  accent-color: var(--green-color);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
 
 body {
   width: 320px;
-  font-family: sans-serif;
-  padding: 10px;
-  background: #f4f4f4;
+  margin: 0;
+  padding: 12px;
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  color: var(--text-color);
+  background: var(--bg-color);
   max-height: 500px;
   overflow-y: auto;
 }
@@ -15,7 +97,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  margin-bottom: 15px;
+  margin-bottom: 10px;
 }
 
 .switch {
@@ -25,21 +107,26 @@ body {
   height: 20px;
 }
 
-.switch input {
+.switch input,
+.mini-switch input {
   opacity: 0;
   width: 0;
   height: 0;
 }
 
+.switch:has(input:focus-visible),
+.mini-switch:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 20px;
+}
+
 .slider {
   position: absolute;
   cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: #ccc;
-  transition: 0.4s;
+  inset: 0;
+  background-color: var(--track-off);
+  transition: background-color 0.3s ease-in-out;
   border-radius: 20px;
 }
 
@@ -50,13 +137,13 @@ body {
   width: 16px;
   left: 2px;
   bottom: 2px;
-  background-color: white;
-  transition: 0.4s;
+  background-color: #fff;
+  transition: transform 0.3s ease-in-out;
   border-radius: 50%;
 }
 
 input:checked + .slider {
-  background-color: #4caf50;
+  background-color: var(--green-color);
 }
 
 input:checked + .slider:before {
@@ -64,25 +151,94 @@ input:checked + .slider:before {
 }
 
 .section {
-  background: white;
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   padding: 10px;
-  border-radius: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
   margin-bottom: 10px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--panel-shadow);
+}
+
+.section:last-of-type {
+  margin-bottom: 0;
+}
+
+#mode {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+#mode:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.site-actions {
+  display: flex;
+  gap: 6px;
 }
 
 button {
   width: 100%;
-  padding: 8px;
-  border: none;
+  padding: 7px 8px;
+  border: 1px solid var(--border-color);
   border-radius: 4px;
-  background: #2196f3;
-  color: white;
+  background: var(--control-bg);
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    background-color 0.2s ease-in-out,
+    border-color 0.2s ease-in-out;
 }
 
-button:hover {
-  background: #1976d2;
+button:hover:not(:disabled) {
+  border-color: var(--blue-color);
+}
+
+.site-actions button {
+  font-size: 11px;
+}
+
+.btn-whitelist {
+  border-color: color-mix(in srgb, var(--green-color) 55%, transparent);
+  color: var(--green-color);
+}
+
+.btn-whitelist:hover:not(:disabled) {
+  border-color: var(--green-color);
+  background: color-mix(in srgb, var(--green-color) 16%, transparent);
+}
+
+.btn-blacklist {
+  border-color: color-mix(in srgb, var(--blue-color) 55%, transparent);
+  color: var(--blue-color);
+}
+
+.btn-blacklist:hover:not(:disabled) {
+  border-color: var(--blue-color);
+  background: color-mix(in srgb, var(--blue-color) 16%, transparent);
+}
+
+.btn-jsblock {
+  border-color: color-mix(in srgb, var(--amber-color) 55%, transparent);
+  color: var(--amber-color);
+}
+
+.btn-jsblock:hover:not(:disabled) {
+  border-color: var(--amber-color);
+  background: color-mix(in srgb, var(--amber-color) 16%, transparent);
 }
 
 .feature-toggle {
@@ -90,11 +246,10 @@ button:hover {
   justify-content: space-between;
   align-items: center;
   padding: 6px 0;
-  border-bottom: 1px solid #eee;
 }
 
-.feature-toggle:last-child {
-  border-bottom: none;
+.feature-toggle:not(:last-child) {
+  border-bottom: 1px solid var(--divider-color);
 }
 
 .feature-name {
@@ -108,21 +263,12 @@ button:hover {
   height: 18px;
 }
 
-.mini-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
 .mini-slider {
   position: absolute;
   cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: #ccc;
-  transition: 0.3s;
+  inset: 0;
+  background-color: var(--track-off);
+  transition: background-color 0.3s ease-in-out;
   border-radius: 18px;
 }
 
@@ -133,13 +279,13 @@ button:hover {
   width: 14px;
   left: 2px;
   bottom: 2px;
-  background-color: white;
-  transition: 0.3s;
+  background-color: #fff;
+  transition: transform 0.3s ease-in-out;
   border-radius: 50%;
 }
 
 input:checked + .mini-slider {
-  background-color: #4caf50;
+  background-color: var(--green-color);
 }
 
 input:checked + .mini-slider:before {
