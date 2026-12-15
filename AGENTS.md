@@ -117,6 +117,7 @@ for it.
 | Prior PRs / accept rates                    | `python3 tools/prior_prs.py [--stats]`   |
 | Scoped Jest while iterating                 | `npx jest <path>`                        |
 | Pull an extension (retriever)               | `make pull ID=<extension_id>`            |
+| Rebuild `adblock/dist/` for Chrome          | `bin/pack-extension adblock`             |
 | Regenerate / drift-check Claude commands    | `python3 tools/sync_commands.py`         |
 
 - **Gate noise:** `make precommit` and `precommit-fix` exit 0 amid expected
@@ -199,6 +200,13 @@ Full gate internals live in `docs/gates.md`. Key invariants:
   durable memory. DB safety and state hygiene rules live in `research/README.md`.
 
 ## Subproject and code conventions
+
+- **`adblock` Chrome `dist/` rebuild:** Chrome loads the unpacked extension from
+  `adblock/dist/` (generated/gitignored), not `adblock/` directly. Whenever you
+  edit runtime files under `adblock/` (`manifest.json`, `*.js`, `*.html`,
+  `css/*.css`, `_locales/`, `assets/`, `*.json`), run
+  `bin/pack-extension adblock` before finishing so `adblock/dist/` stays in
+  sync for reloading in `chrome://extensions`.
 
 - **`adblock` MutationObserver guard:** content scripts attach persistent
   observers that can fire asynchronously after jsdom tears down `document`. Any
