@@ -237,3 +237,24 @@ def test_cli_mode_flag_passed_to_compute_baseline(tmp_path: Path, monkeypatch):
         ["--cards", str(cards_path), "--output", str(out_path), "--report-only", "--mode", "staged"]
     ) == 0
     assert seen_modes == ["auto", "staged"]
+
+
+def test_evaluate_cards_rejects_short_stub_under_min_tokens():
+    """Stubs below min_tokens are routed to enrich even when composite clears threshold."""
+    baseline = _make_dummy_baseline(mean_density=0.1)
+    cards = [
+        {
+            "chunk_id": "stub_1",
+            "front": "GOOG",
+            "back": "Search company",
+            "tags": ["finance"],
+        }
+    ]
+    verdicts = evaluate_cards(cards, baseline, config={"min_tokens": 10})
+    assert len(verdicts) == 1
+    assert verdicts[0].density >= verdicts[0].threshold
+    assert verdicts[0].decision == "enrich"
+
+    # Lowering min_tokens allows the same card to pass
+    verdicts_relaxed = evaluate_cards(cards, baseline, config={"min_tokens": 1})
+    assert verdicts_relaxed[0].decision == "accept"

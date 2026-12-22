@@ -40,7 +40,19 @@ GENERIC_NEGATIVE_CARDS = [
     {"front": "Table of Contents", "back": "Section 1, Section 2, Section 3, Conclusion.", "label": 0},
     {"front": "What is everyday weather?", "back": "Weather is sunny or cloudy or rainy outside.", "label": 0},
     {"front": "Common animals list", "back": "Cats and dogs and birds and horses.", "label": 0},
+    # Short stubs (<10 tokens) that stay incompressible under zlib
+    {"front": "GOOG", "back": "Search company.", "label": 0},
+    {"front": "TCP", "back": "Network protocol.", "label": 0},
+    {"front": "市盈率", "back": "市值除以净利润", "label": 0},
+    # Repetitive boilerplate
+    {"front": "Loop summary", "back": "alpha beta gamma delta " * 20, "label": 0},
+    {"front": "重复说明", "back": "资本回报率衡量投资效率 " * 10, "label": 0},
+    # Low-density generic CJK prose
+    {"front": "课程安排", "back": "本周二下午三点在教学楼讨论作业安排和考试范围，请大家提前查看通知。", "label": 0},
+    {"front": "天气预报", "back": "今天天气晴朗微风，明天可能会有小雨，出门记得带伞注意保暖。", "label": 0},
 ]
+
+DEFAULT_MIN_TOKENS = 10
 
 
 def score_card_with_weights(
@@ -99,11 +111,13 @@ def _evaluate_threshold(
     w_lex: float,
     w_concept: float,
     w_domain: float,
-    threshold: float
+    threshold: float,
+    min_tokens: int = DEFAULT_MIN_TOKENS,
 ) -> tuple[int, int, int, int]:
     """Evaluate a threshold against the evaluation set and return true/false positives/negatives."""
     tp = fp = fn = tn = 0
     for item in evaluation_set:
+        token_count = len(tokenize(extract_plain_text(item["front"], item["back"]).lower()))
         score = score_card_with_weights(
             item["front"],
             item["back"],
@@ -113,7 +127,7 @@ def _evaluate_threshold(
             w_concept,
             w_domain,
         )
-        pred = 1 if score >= threshold else 0
+        pred = 1 if (token_count >= min_tokens and score >= threshold) else 0
         actual = item["label"]
 
         if pred == 1 and actual == 1:
@@ -129,12 +143,12 @@ def _evaluate_threshold(
 
 def run_tuning() -> dict:
     """Execute grid search over weights and threshold scale against hub and negative cards."""
-    baseline = compute_baseline(deck="金融", k=10)
+    baseline = compute_baseline(deck="金融", k=10, mode="auto")
     lexicon = baseline.lexicon
 
     # Collect positive benchmark cards from real deck hubs
     guids = top_k_hub_guids("金融", k=10)
-    hub_texts = fetch_note_texts(guids, mode="live")
+    hub_texts = fetch_note_texts(guids, mode="auto")
 
     evaluation_set = []
     for g, t in hub_texts.items():
@@ -173,6 +187,7 @@ def run_tuning() -> dict:
                         "d_domain": w_domain,
                     },
                     "threshold_scale": scale,
+                    "min_tokens": DEFAULT_MIN_TOKENS,
                     "effective_threshold": threshold,
                     "metrics": {
                         "f1": f1,

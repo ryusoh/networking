@@ -55,14 +55,14 @@ def _get_card_filepath(card: dict[str, Any], candidates_map: dict[str, dict[str,
 
 
 
-def _score_cards(cards: list[dict[str, Any]], baseline: BaselineReport) -> list[tuple[dict[str, Any], float]]:
-    """Score cards against the baseline density."""
+def _score_cards(cards: list[dict[str, Any]], baseline: BaselineReport) -> list[tuple[dict[str, Any], float, int]]:
+    """Score cards against the baseline density and capture token counts."""
     card_scores = []
     for card in cards:
         front = card.get("front", "")
         back = card.get("back", "")
         report = card_density(front, back, baseline.lexicon)
-        card_scores.append((card, report.composite))
+        card_scores.append((card, report.composite, report.token_count))
     return card_scores
 
 
@@ -197,16 +197,18 @@ def evaluate_cards(
 
     threshold_scale = float(config.get("threshold_scale", 1.0))
     max_merge_chars = int(config.get("max_merge_chars", 2000))
+    min_tokens = int(config.get("min_tokens", 10))
     threshold = baseline.mean_density * threshold_scale
 
-    card_scores = _score_cards(cards, baseline)
+    scored_with_tokens = _score_cards(cards, baseline)
+    card_scores = [(card, score) for card, score, _tok in scored_with_tokens]
 
     below_threshold_indices: list[int] = []
     verdicts_dict: dict[int, Verdict] = {}
 
-    for idx, (card, score) in enumerate(card_scores):
+    for idx, (card, score, token_count) in enumerate(scored_with_tokens):
         chunk_id = card.get("chunk_id", f"unknown-{idx}")
-        if score >= threshold:
+        if token_count >= min_tokens and score >= threshold:
             verdicts_dict[idx] = Verdict(
                 chunk_id=chunk_id,
                 density=score,
@@ -264,6 +266,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=float,
         default=1.0,
         help="Multiplier scale for baseline mean threshold (default: 1.0)",
+    )
+    parser.add_argument(
+        "--min-tokens",
+        type=int,
+        default=10,
+        help="Minimum normalized token count required to accept a card (default: 10)",
     )
     parser.add_argument(
         "--rebuild-baseline",
@@ -345,6 +353,7 @@ def main(argv: list[str] | None = None) -> int:
 
     config = {
         "threshold_scale": args.threshold_scale,
+        "min_tokens": args.min_tokens,
     }
 
     verdicts = evaluate_cards(
