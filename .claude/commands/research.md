@@ -28,7 +28,10 @@ output location.
 
 Compile findings into **one Markdown file** with a source citation per claim
 (URL, file path, or spec section): question, answer, claim-by-claim evidence,
-and an explicit "open questions / unverified" section.
+and an explicit "open questions / unverified" section. For dense quantitative
+findings or protocol/architecture diagrams, optionally invoke `/research-visuals`
+(writes IEEE-standard PNGs under `docs/research/visuals/` or `docs/visuals/`,
+keeping tables native Markdown).
 
 - Save durable subsystem knowledge under `docs/` using lower-kebab-case
   filenames (`tools/__tests__/test_docs_naming.py`). Extend an existing doc when
