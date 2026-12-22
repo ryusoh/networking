@@ -77,6 +77,7 @@ sync-check:
 		echo "sync-check FAIL: generated .claude/ files were stale and have been regenerated — commit the updated files (python3 tools/sync_commands.py)."; \
 		exit 1; \
 	fi
+	@$(PY) tools/validate_harness.py
 
 fmt:
 	@$(call NODE_BIN,prettier) --write $(PRETTIER_CACHE) .

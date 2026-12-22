@@ -134,6 +134,26 @@ broken-link probe fails the gate and `git restore` returns it to green.
 `tools/doc_structure.py move` provides a dry-run-by-default move command that rewrites repo-local references and
 relative links. Tests live in `tools/__tests__/test_doc_structure.py`.
 
+## Harness validation gate (`make sync-check`)
+
+`make sync-check` (wired into `make precommit` and `make precommit-fix`) runs
+`tools/sync_commands.py` drift-checking plus `tools/validate_harness.py`, a
+stdlib-only static validator of the `.agents/` tree. It checks:
+
+- **Always-on byte budget:** `AGENTS.md` + `.agents/rules/*.md` total UTF-8
+  bytes capped at `16_384` (measured **12,318** bytes: `AGENTS.md` 5,057 + rules
+  7,261).
+- **Skill contracts:** each `.agents/skills/<name>/SKILL.md` exists, matches
+  its directory name, has a `description` > 10 chars, a non-empty body, and
+  uses `{{args}}` rather than `$ARGUMENTS` (15 skills, 0 violations).
+- **Script/module references:** Python references to `tools/`, `scripts/`,
+  `bin/`, or `.agents/` inside always-on files and canonical skills resolve on
+  disk; globs and `<placeholder>` tokens are skipped (38 refs, 0 violations).
+- **Hooks schema:** validates `.agents/hooks.json` command-hook structure when
+  present (currently absent in this repo; hooks live in `.agents/settings.json`).
+
+Tests live in `tools/__tests__/test_validate_harness.py` (run by `make test-py`).
+
 ## Mutation testing (NON-BLOCKING scaffold)
 
 `make mutate-js` (StrykerJS, `stryker.config.mjs`) and `make mutate-py`
