@@ -20,6 +20,9 @@ GitHub's GFM math parser (cmark-gfm) silently fails to render math when:
 8. Inline ``$...$`` glued to a preceding hyphen or alphanumeric character
    (e.g. ``excess-over-$r_f$``) or followed by an alphanumeric character, which
    GitHub's ``cmark-gfm`` renders as literal ``$...$`` text.
+9. ``\\operatorname{...}`` (or ``\\operatorname*{...}``) inside inline or
+   display math, which GitHub's MathJax safe mode rejects with "The following
+   macros are not allowed: operatorname". Rewritten to ``\\mathrm{...}``.
 
 Fenced code blocks and inline code spans are left untouched.
 Stdlib only (AGENTS.md non-negotiable #6: no new dependencies).
@@ -57,6 +60,7 @@ FENCE_OPEN_RE = re.compile(r"^(\s*)(`{3,}|~{3,})(.*)$")
 INDENT_PREFIX_RE = re.compile(r"^(\s*(?:>\s*)*)(.*)$")
 DOUBLE_DOLLAR_RE = re.compile(r"(?<!\\)\$\$")
 CARET_STAR_RE = re.compile(r"\^(?:\{\*|\*)")
+OPERATORNAME_RE = re.compile(r"\\operatorname\*?\s*(?=\{)")
 INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)*?\1")
 HEADING_OR_RULE_RE = re.compile(r"^\s*(?:#{1,6}\s|[-*_]{3,}\s*$)")
 LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
@@ -167,6 +171,39 @@ def _replace_caret_star(expr: str) -> tuple[str, bool]:
     return CARET_STAR_RE.sub(_repl, expr), changed
 
 
+def _replace_operatorname(expr: str) -> tuple[str, bool]:
+    """Replace \\operatorname{...} (and \\operatorname*{...}) with \\mathrm{...}."""
+    fixed, count = OPERATORNAME_RE.subn(r"\\mathrm", expr)
+    return fixed, count > 0
+
+
+def _normalize_math_expr(
+    expr: str, path: Path, line_no: int, scope: str, violations: list[LatexViolation]
+) -> tuple[str, bool]:
+    """Normalize disallowed/fragile LaTeX tokens inside inline or display math."""
+    fixed, star_changed = _replace_caret_star(expr)
+    if star_changed:
+        violations.append(
+            LatexViolation(
+                path=path,
+                line_no=line_no,
+                code="caret-star-in-math",
+                message=f"use ^{{\\ast}} instead of ^* inside {scope} math",
+            )
+        )
+    fixed, op_changed = _replace_operatorname(fixed)
+    if op_changed:
+        violations.append(
+            LatexViolation(
+                path=path,
+                line_no=line_no,
+                code="operatorname-in-math",
+                message=r"use \mathrm{...} instead of \operatorname{...} (disallowed by GitHub MathJax)",
+            )
+        )
+    return fixed, star_changed or op_changed
+
+
 def _find_inline_math_spans(masked_line: str) -> list[tuple[int, int]]:
     """Locate single-$ inline math spans (start_idx, end_idx inclusive) on a masked line."""
     spans: list[tuple[int, int]] = []
@@ -218,10 +255,10 @@ def _find_inline_math_close(line: str, start: int) -> int:
     return -1
 
 
-def _fix_inline_caret_star(
+def _fix_inline_math(
     line: str, line_no: int, path: Path, violations: list[LatexViolation]
 ) -> str:
-    """Normalize ^* inside inline $...$ spans on a single non-math-block line."""
+    """Normalize fragile/disallowed macros inside inline $...$ spans on a non-math-block line."""
     masked, code_spans = _mask_inline_code(line)
     math_spans = _find_inline_math_spans(masked)
     if not math_spans:
@@ -233,17 +270,11 @@ def _fix_inline_caret_star(
     for start, end in math_spans:
         parts.append(masked[cursor : start + 1])
         inner = masked[start + 1 : end]
-        fixed_inner, changed = _replace_caret_star(inner)
+        fixed_inner, changed = _normalize_math_expr(
+            inner, path, line_no, "inline", violations
+        )
         if changed:
             line_changed = True
-            violations.append(
-                LatexViolation(
-                    path=path,
-                    line_no=line_no,
-                    code="caret-star-in-math",
-                    message="use ^{\\ast} instead of ^* inside inline math",
-                )
-            )
         parts.append(fixed_inner)
         parts.append("$")
         cursor = end + 1
@@ -323,23 +354,6 @@ def _strip_stray_double_dollars(
     return [ln for idx, ln in enumerate(lines) if idx not in drop_indices]
 
 
-def _append_caret_star_if_changed(
-    expr: str, line_no: int, path: Path, violations: list[LatexViolation]
-) -> str:
-    """Replace ^* in display math text and record a violation when modified."""
-    fixed, star_changed = _replace_caret_star(expr)
-    if star_changed:
-        violations.append(
-            LatexViolation(
-                path=path,
-                line_no=line_no,
-                code="caret-star-in-math",
-                message="use ^{\\ast} instead of ^* inside display math",
-            )
-        )
-    return fixed
-
-
 def _normalize_single_line_display_math(
     line: str, line_no: int, path: Path, violations: list[LatexViolation]
 ) -> list[str]:
@@ -366,8 +380,8 @@ def _normalize_single_line_display_math(
 
     first, second = body_matches
     before = body[: first.start()].strip()
-    expr = _append_caret_star_if_changed(
-        body[first.end() : second.start()].strip(), line_no, path, violations
+    expr, _ = _normalize_math_expr(
+        body[first.end() : second.start()].strip(), path, line_no, "display", violations
     )
     after = body[second.end() :].strip()
 
@@ -454,13 +468,16 @@ def _process_multiline_block(
         )
     out.append(f"{bq_open}$$")
     if open_after:
-        fixed_after = _append_caret_star_if_changed(
-            open_after, start + 1, path, violations
+        fixed_after, _ = _normalize_math_expr(
+            open_after, path, start + 1, "display", violations
         )
         out.append(f"{bq_open}{fixed_after}")
 
     for idx in range(start + 1, end):
-        out.append(_append_caret_star_if_changed(lines[idx], idx + 1, path, violations))
+        fixed_line, _ = _normalize_math_expr(
+            lines[idx], path, idx + 1, "display", violations
+        )
+        out.append(fixed_line)
 
     close_before = DOUBLE_DOLLAR_RE.sub("", close_body, count=1).rstrip()
     if close_body.strip() != "$$":
@@ -473,8 +490,8 @@ def _process_multiline_block(
             )
         )
     if close_before:
-        fixed_before = _append_caret_star_if_changed(
-            close_before, end + 1, path, violations
+        fixed_before, _ = _normalize_math_expr(
+            close_before, path, end + 1, "display", violations
         )
         out.append(f"{bq_close}{fixed_before}")
     out.append(f"{bq_close}$$")
@@ -833,7 +850,7 @@ def check_text(text: str, path: Path) -> tuple[str, list[LatexViolation]]:
         elif dd_count == 1:
             idx = _emit_multiline_block_at(lines, fenced, idx, path, violations, out)
         else:
-            out.append(_fix_inline_caret_star(lines[idx], idx + 1, path, violations))
+            out.append(_fix_inline_math(lines[idx], idx + 1, path, violations))
             idx += 1
 
     _check_math_underscores(out, path, violations)

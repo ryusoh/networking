@@ -27,7 +27,7 @@ normalization pipeline, then combine three deterministic components:
 $$
 \begin{aligned}
 x &= \text{normalize}(\text{front} + \text{" "} + \text{back}) \\
-D_{\text{comp}} &= \operatorname{clamp}\!\left(\frac{|\text{zlib}_9(\text{utf8}(x))| - |\text{zlib}_9(\text{""})|}{|\text{utf8}(x)|},\, 0,\, 1\right) \quad &&\text{(compression ratio; repetition lowers it)} \\
+D_{\text{comp}} &= \mathrm{clamp}\!\left(\frac{|\text{zlib}_9(\text{utf8}(x))| - |\text{zlib}_9(\text{""})|}{|\text{utf8}(x)|},\, 0,\, 1\right) \quad &&\text{(compression ratio; repetition lowers it)} \\
 D_{\text{lex}} &= \text{MTLD}(\text{tokens}(x), \text{threshold} = 0.72, \text{bidirectional}) \quad &&\text{(lexical diversity)} \\
 D_{\text{concept}} &= \frac{|\text{distinct technical tokens}|}{|\text{raw\_tokens}(x_{\text{raw}})|} \times 100 \quad &&\text{(case/symbol-preserving proxy)} \\
 D_{\text{domain}} &= \frac{|\text{tokens}(x) \cap L_{\text{deck}}|}{|\text{tokens}(x)|} \times 100 \quad &&\text{(domain-lexicon coverage)} \\
@@ -188,7 +188,7 @@ $$
 Our per-card compression density is the one-sided analogue:
 
 $$
-D_{\text{comp}}(x) = \operatorname{clamp}\!\left(\frac{|C(x)| - |C(\varepsilon)|}{|x|},\, 0,\, 1\right)
+D_{\text{comp}}(x) = \mathrm{clamp}\!\left(\frac{|C(x)| - |C(\varepsilon)|}{|x|},\, 0,\, 1\right)
 $$
 
 where the empty-string term removes fixed stream overhead.
