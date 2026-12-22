@@ -15,6 +15,10 @@ from dataclasses import dataclass
 
 import jieba
 
+# Bump whenever normalization, tokenization, or component formulas change so
+# cached baselines in anki_density_baseline.py invalidate automatically.
+METRIC_VERSION = 2
+
 
 class _HTMLTextExtractor(HTMLParser):
     """HTML parser that extracts plain text data, ignoring tags."""

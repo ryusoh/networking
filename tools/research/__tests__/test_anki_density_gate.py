@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import zlib
 import jieba
-from tools.research.anki_density import DensityReport
+from tools.research.anki_density import METRIC_VERSION, DensityReport
 from tools.research.anki_density_baseline import (
     ANKI_REPO_ROOT,
     BaselineReport,
@@ -153,6 +153,7 @@ def test_cli_execution_with_temp_files(tmp_path: Path):
         "zlib_version": baseline.zlib_version,
         "jieba_version": baseline.jieba_version,
         "graph_hash": baseline.graph_hash,
+        "metric_version": METRIC_VERSION,
     }
     baseline_path.write_text(json.dumps(baseline_dict), encoding="utf-8")
 

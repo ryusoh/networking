@@ -26,8 +26,8 @@ python3 tools/research/anki_generator.py --count 5 --deck "金融"
 # 3. Structural validation (hard gate — --import refuses while issues exist)
 python3 tools/research/anki_card_validator.py research/anki_cards.jsonl
 
-# 4. Density gate against deck baseline (emits research/anki_density_verdicts.jsonl)
-python3 tools/research/anki_density_gate.py --cards research/anki_cards.jsonl
+# 4. Density gate against deck baseline (emits research/anki_density_verdicts.jsonl; ./venv/bin/python provides jieba)
+./venv/bin/python tools/research/anki_density_gate.py --cards research/anki_cards.jsonl
 
 # 5. Reject junk chunks in batch (requires --reason CATEGORY)
 python3 tools/research/anki_generator.py --reject-chunk <id1> <id2> --reason <CATEGORY>

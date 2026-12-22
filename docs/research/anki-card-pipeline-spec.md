@@ -37,7 +37,7 @@ LLM authors cards
     ↓  research/anki_cards.jsonl
 python3 tools/research/anki_card_validator.py research/anki_cards.jsonl
     ↓
-python3 tools/research/anki_density_gate.py --cards research/anki_cards.jsonl
+./venv/bin/python tools/research/anki_density_gate.py --cards research/anki_cards.jsonl
     ↓  research/anki_density_verdicts.jsonl
 python3 tools/research/anki_generator.py --import --deck "金融"
     ↓
@@ -76,7 +76,7 @@ Additional verbs and options beyond the core workflow:
 - `--tsv` — deprecated no-op for generation; still triggers TSV fallback in
   `--front/--back`.
 - **Density gate & retention companion CLIs:**
-  `python3 tools/research/anki_density_gate.py --mode {auto,live,staged}`
+  `./venv/bin/python tools/research/anki_density_gate.py --mode {auto,live,staged}`
   defaults to `auto` (tries AnkiConnect first, falls back to staged exports),
   and `PYTHONPATH=. python3 tools/research/anki_retention.py --deck "金融"`
   (`AnkiRetentionBridge`) surfaces high-PageRank retention gaps and stable hubs
@@ -97,7 +97,7 @@ in §4.
 | `research/anki_candidates.jsonl`       | Selected chunks with `chunk_id`, `file_path`, `heading`, `start_line`, `end_line`, `content`, `citation`  | `--candidates`                  |
 | `research/anki_cards.jsonl`            | Agent-authored cards: `{chunk_id, front, back, tags, citation}`                                           | LLM agent                       |
 | `research/anki_density_verdicts.jsonl` | Density gate verdicts: `{chunk_id, density, threshold, decision, consolidation_group?, enrich_context?}`  | `anki_density_gate.py`          |
-| `research/.anki_density_baseline.json` | Pinned deck baseline metrics and domain lexicon cache                                                     | `anki_density_baseline.py`      |
+| `research/.anki_density_baseline.json` | Git-tracked deck baseline metrics and domain lexicon (keyed by `METRIC_VERSION`)                        | `anki_density_baseline.py`      |
 | `research/anki_review.jsonl`           | Append-only audit log: `{ts, chunk_id, verdict, reason?, note_id?}`                                       | `--reject-chunk`, `--import`    |
 | `research/.anki_coverage.json`         | Coverage state (see §4 for writers)                                                                       | CLI verbs + import verifier     |
 | `research/anki_import.txt`             | Legacy TSV package (fallback)                                                                             | `--front/--back` or legacy path |

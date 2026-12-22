@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import pytest
 
+from tools.research.anki_density import METRIC_VERSION
 from tools.research.anki_density_baseline import (
     BaselineReport,
     build_domain_lexicon,
@@ -167,6 +168,18 @@ def test_compute_baseline_caching(tmp_path: Path):
         deck="金融", k=2, mode="staged", repo_root=repo, cache_path=cache_path
     )
     assert baseline3.graph_hash != baseline1.graph_hash
+    assert baseline3.metric_version == METRIC_VERSION
+
+    # 4. Stale/missing metric_version invalidates cached baseline
+    stale = json.loads(cache_path.read_text(encoding="utf-8"))
+    stale["metric_version"] = METRIC_VERSION - 1
+    stale["mean_density"] = -1.0
+    cache_path.write_text(json.dumps(stale), encoding="utf-8")
+    rebuilt = compute_baseline(
+        deck="金融", k=2, mode="staged", repo_root=repo, cache_path=cache_path
+    )
+    assert rebuilt.metric_version == METRIC_VERSION
+    assert rebuilt.mean_density != -1.0
 
 
 def test_fetch_note_texts_auto_falls_back_to_staged(tmp_path: Path, monkeypatch, capsys):

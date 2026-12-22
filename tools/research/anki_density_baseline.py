@@ -21,6 +21,7 @@ from typing import Any
 import jieba
 
 from tools.research.anki_density import (
+    METRIC_VERSION,
     DensityReport,
     card_density,
     normalize_text,
@@ -319,6 +320,7 @@ class BaselineReport:
     zlib_version: str
     jieba_version: str
     graph_hash: str
+    metric_version: int = METRIC_VERSION
 
 
 def _load_cached_baseline(
@@ -338,6 +340,7 @@ def _load_cached_baseline(
             and cached.get("graph_hash") == graph_hash
             and cached.get("zlib_version") == current_zlib_ver
             and cached.get("jieba_version") == current_jieba_ver
+            and cached.get("metric_version") == METRIC_VERSION
         ):
             per_card = [DensityReport(**item) for item in cached.get("per_card", [])]
             return BaselineReport(
@@ -349,6 +352,7 @@ def _load_cached_baseline(
                 zlib_version=cached.get("zlib_version", ""),
                 jieba_version=cached.get("jieba_version", ""),
                 graph_hash=cached.get("graph_hash", ""),
+                metric_version=int(cached["metric_version"]),
             )
     except Exception:
         pass
@@ -368,6 +372,7 @@ def _save_cached_baseline(cache_path: Path, baseline: BaselineReport) -> None:
             "zlib_version": baseline.zlib_version,
             "jieba_version": baseline.jieba_version,
             "graph_hash": baseline.graph_hash,
+            "metric_version": baseline.metric_version,
         }
         cache_path.write_text(json.dumps(serializable, indent=2, ensure_ascii=False), encoding="utf-8")
     except Exception:

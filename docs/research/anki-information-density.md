@@ -27,15 +27,17 @@ normalization pipeline, then combine three deterministic components:
 $$
 \begin{aligned}
 x &= \text{normalize}(\text{front} + \text{" "} + \text{back}) \\
-D_{\text{comp}} &= 1 - \frac{|\text{zlib}_9(\text{utf8}(x))| - |\text{zlib}_9(\text{""})|}{|\text{utf8}(x)|} \quad &&\text{(compression density)} \\
+D_{\text{comp}} &= \operatorname{clamp}\!\left(\frac{|\text{zlib}_9(\text{utf8}(x))| - |\text{zlib}_9(\text{""})|}{|\text{utf8}(x)|},\, 0,\, 1\right) \quad &&\text{(compression ratio; repetition lowers it)} \\
 D_{\text{lex}} &= \text{MTLD}(\text{tokens}(x), \text{threshold} = 0.72, \text{bidirectional}) \quad &&\text{(lexical diversity)} \\
-D_{\text{concept}} &= \frac{|\text{distinct technical tokens}|}{|\text{tokens}(x)|} \times 100 \quad &&\text{(technical-form proxy)} \\
+D_{\text{concept}} &= \frac{|\text{distinct technical tokens}|}{|\text{raw\_tokens}(x_{\text{raw}})|} \times 100 \quad &&\text{(case/symbol-preserving proxy)} \\
 D_{\text{domain}} &= \frac{|\text{tokens}(x) \cap L_{\text{deck}}|}{|\text{tokens}(x)|} \times 100 \quad &&\text{(domain-lexicon coverage)} \\
 D(\text{card}) &= 0.4 \cdot D_{\text{comp}} + 0.2 \cdot \frac{D_{\text{lex}}}{100} + 0.2 \cdot \frac{D_{\text{concept}}}{100} + 0.2 \cdot \frac{D_{\text{domain}}}{100}
 \end{aligned}
 $$
 
 Weights are engineering defaults, not literature-derived constants (see §5).
+
+> **Implementation note (`METRIC_VERSION = 2`):** `D_comp` originally used `1 - compressed/raw`, which rewarded repetition; it is now the clamped compressed-to-raw ratio so repetition lowers the score, and `D_concept` runs on `tokenize_raw()` (case- and symbol-preserving plain text before lowercasing/regex stripping). Measured on the `金融` deck, `D_comp` still correlates negatively with `log1p(tokens)` (`-0.588`, mean `0.929` for `<10` tokens vs `0.603` for `>=50` tokens), so ultra-short stubs remain U-shaped high (`0.489` vs `0.352` mid vs `0.429` long) unless paired with a minimum-token floor; baseline caches invalidate on `METRIC_VERSION`.
 
 **Component 1 — compression density (`D_comp`).** Kolmogorov complexity K(x) —
 the length of the shortest program producing x — is the theoretically correct
@@ -186,7 +188,7 @@ $$
 Our per-card compression density is the one-sided analogue:
 
 $$
-D_{\text{comp}}(x) = 1 - \frac{|C(x)| - |C(\varepsilon)|}{|x|}
+D_{\text{comp}}(x) = \operatorname{clamp}\!\left(\frac{|C(x)| - |C(\varepsilon)|}{|x|},\, 0,\, 1\right)
 $$
 
 where the empty-string term removes fixed stream overhead.
