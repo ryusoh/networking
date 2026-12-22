@@ -7,9 +7,11 @@ from tools.research.anki_density import (
     compression_density,
     concept_density,
     domain_density,
+    extract_plain_text,
     mtld,
     normalize_text,
     tokenize,
+    tokenize_raw,
 )
 
 
@@ -116,6 +118,46 @@ def test_domain_density():
 
     # Empty lexicon returns 0.0
     assert domain_density(tokens, set()) == 0.0
+
+
+def test_compression_density_penalizes_repetition():
+    """Verify repetition lowers compression density and output stays in [0.0, 1.0]."""
+    repetitive = "alpha beta gamma delta " * 20
+    diverse = (
+        "Broadcom custom XPU SerDes PAM4 224G optical co-packaged switches "
+        "Tomahawk hyperscaler capex Ethernet RoCEv2 tail latency congestion "
+        "VMware VCF recurring margin backlog gross retention free cash flow "
+        "semiconductor foundry EUV lithography CoWoS HBM3E yield ramp cycle "
+    )
+    rep_score = compression_density(repetitive)
+    div_score = compression_density(diverse)
+    assert 0.0 <= rep_score < div_score <= 1.0
+    # Short incompressible strings clamp cleanly at 1.0
+    assert 0.0 <= compression_density("short sparse") <= 1.0
+
+
+def test_tokenize_raw_and_concept_density_preserve_case_and_symbols():
+    """Verify acronyms, mixed-case IDs, and math symbols are detected before lowercasing."""
+    raw = extract_plain_text("<p>TCP, (BBR) PageRank zkSNARK</p>", "<div>x+y=z COGS / WACC -> ROIC</div>")
+    toks = tokenize_raw(raw)
+    assert "TCP" in toks
+    assert "BBR" in toks
+    assert "PageRank" in toks
+    assert "zkSNARK" in toks
+    assert "x+y=z" in toks
+    assert "COGS" in toks
+    assert "WACC" in toks
+    assert "ROIC" in toks
+    # All non-punctuation tokens above are technical forms; standalone '/' and '->' are excluded
+    assert concept_density(["TCP", "BBR", "PageRank", "zkSNARK", "x+y=z", "/", "->"]) == (5 / 7) * 100.0
+    # card_density uses raw tokens for d_concept instead of lowercased/stripped tokens
+    report = card_density("TCP BBR PageRank zkSNARK x+y=z", "COGS / WACC -> ROIC", set())
+    assert report.d_concept > 50.0
+    # Prose-only text without acronyms/digits/mixed-case/math scores 0.0
+    prose_report = card_density("Simple lowercase prose", "with plain words only", set())
+    assert prose_report.d_concept == 0.0
+    # LaTeX command without alphanumerics in the body still counts as technical syntax
+    assert concept_density(["\\frac", "\\alpha", "plain"]) > 60.0
 
 
 def test_card_density_composite_and_fallback():

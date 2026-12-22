@@ -16,13 +16,13 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tools.research.anki_density import (
-    card_density,
     compression_density,
     concept_density,
     domain_density,
+    extract_plain_text,
     mtld,
-    normalize_text,
     tokenize,
+    tokenize_raw,
 )
 from tools.research.anki_density_baseline import (
     DEFAULT_BASELINE_CACHE_PATH,
@@ -53,13 +53,15 @@ def score_card_with_weights(
     w_domain: float,
 ) -> float:
     """Compute composite density with specified component weights."""
-    text = normalize_text(front, back)
+    raw_text = extract_plain_text(front, back)
+    text = raw_text.lower()
     tokens = tokenize(text)
+    raw_tokens = tokenize_raw(raw_text)
     token_count = len(tokens)
 
     d_comp = compression_density(text)
     d_lex = mtld(tokens, threshold=0.72)
-    d_concept = concept_density(tokens)
+    d_concept = concept_density(raw_tokens)
     d_domain = domain_density(tokens, lexicon)
 
     if token_count < 50:

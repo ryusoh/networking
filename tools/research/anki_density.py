@@ -30,15 +30,14 @@ class _HTMLTextExtractor(HTMLParser):
         return "".join(self.pieces)
 
 
-def normalize_text(front_html: str, back_html: str) -> str:
-    """Normalize front and back card HTML into plain text.
+def extract_plain_text(front_html: str, back_html: str) -> str:
+    """Extract NFC-normalized plain text from card HTML, preserving case and symbols.
 
     Steps:
     1. Concatenate front and back with a space.
     2. Strip HTML tags and unescape entities.
     3. Normalize unicode to NFC form.
     4. Collapse whitespace.
-    5. Lowercase text.
     """
     raw_html = f"{front_html or ''} {back_html or ''}".strip()
     if not raw_html:
@@ -49,12 +48,18 @@ def normalize_text(front_html: str, back_html: str) -> str:
     text = parser.get_text()
     text = html.unescape(text)
     text = unicodedata.normalize("NFC", text)
-    text = " ".join(text.split())
-    return text.lower()
+    return " ".join(text.split())
+
+
+def normalize_text(front_html: str, back_html: str) -> str:
+    """Normalize front and back card HTML into lowercased plain text."""
+    return extract_plain_text(front_html, back_html).lower()
 
 
 _CJK_REGEX = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff]+")
 _TOKEN_SPLIT_REGEX = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff]+|[a-z0-9]+")
+_RAW_TOKEN_SPLIT_REGEX = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff]+|[^\s\u4e00-\u9fff\u3040-\u30ff]+")
+_OUTER_PUNCT_CHARS = ".,;:!?()[]{}'\"`，。；：！？（）「」『』、·—…“”‘’"
 
 
 def tokenize(text: str) -> list[str]:
@@ -79,11 +84,36 @@ def tokenize(text: str) -> list[str]:
     return tokens
 
 
-def compression_density(text: str) -> float:
-    """Compute zlib compression density with stream overhead subtracted.
+def tokenize_raw(text: str) -> list[str]:
+    """Tokenize case- and symbol-preserving plain text for concept detection.
 
-    Formula: 1 - (|zlib9(utf8(text))| - |zlib9("")|) / |utf8(text)|
-    Returns 0.0 for empty input.
+    Keeps acronyms, mixed-case identifiers, digits, and math/technical syntax
+    intact while segmenting CJK runs with jieba (HMM=False).
+    """
+    if not text:
+        return []
+
+    tokens: list[str] = []
+    for match in _RAW_TOKEN_SPLIT_REGEX.finditer(text):
+        token_str = match.group()
+        if _CJK_REGEX.match(token_str):
+            for seg in jieba.cut(token_str, HMM=False):
+                seg_stripped = seg.strip()
+                if seg_stripped:
+                    tokens.append(seg_stripped)
+        else:
+            cleaned = token_str.strip(_OUTER_PUNCT_CHARS)
+            if cleaned:
+                tokens.append(cleaned)
+    return tokens
+
+
+def compression_density(text: str) -> float:
+    """Compute zlib compressed-to-raw ratio with stream overhead subtracted.
+
+    Formula: clamp((|zlib9(utf8(text))| - |zlib9("")|) / |utf8(text)|, 0.0, 1.0)
+    Higher values mean less compressible (less repetitive) text; repetition
+    lowers the score. Returns 0.0 for empty input.
     """
     utf8_bytes = text.encode("utf-8")
     if not utf8_bytes:
@@ -91,8 +121,8 @@ def compression_density(text: str) -> float:
 
     empty_overhead = len(zlib.compress(b"", 9))
     comp_len = len(zlib.compress(utf8_bytes, 9))
-    ratio = 1.0 - (comp_len - empty_overhead) / len(utf8_bytes)
-    return float(ratio)
+    ratio = (comp_len - empty_overhead) / len(utf8_bytes)
+    return float(max(0.0, min(1.0, ratio)))
 
 
 def _calc_mtld_factors(tokens: list[str], threshold: float) -> float:
@@ -159,6 +189,9 @@ def _is_technical_token(token: str) -> bool:
     """Check if token matches technical-form criteria."""
     if not token:
         return False
+    # Exclude standalone punctuation/arrows (keep LaTeX commands like '\frac')
+    if not (any(c.isalnum() for c in token) or (token.startswith("\\") and len(token) > 1)):
+        return False
     # Digit presence (e.g. '3g', '2004', '802.11', '100ms')
     if _has_digit(token):
         return True
@@ -205,13 +238,15 @@ class DensityReport:
 
 def card_density(front_html: str, back_html: str, lexicon: set[str]) -> DensityReport:
     """Compute full composite density report for an Anki card."""
-    text = normalize_text(front_html, back_html)
+    raw_text = extract_plain_text(front_html, back_html)
+    text = raw_text.lower()
     tokens = tokenize(text)
+    raw_tokens = tokenize_raw(raw_text)
     token_count = len(tokens)
 
     d_comp = compression_density(text)
     d_lex = mtld(tokens, threshold=0.72)
-    d_concept = concept_density(tokens)
+    d_concept = concept_density(raw_tokens)
     d_domain = domain_density(tokens, lexicon)
 
     norm_lex = min(1.0, d_lex / 100.0)
