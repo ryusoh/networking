@@ -13,9 +13,9 @@ pull:
 install-dev:
 	@npm install
 
-precommit: fmt-check lint thinking-check bot-pr-check type test test-py test-ebpf test-nas sync-check
+precommit: fmt-check lint thinking-check bot-pr-check type performance-test test test-py test-ebpf test-nas sync-check
 
-precommit-fix: fmt lint-fix thinking-check bot-pr-check type test test-py test-ebpf test-nas sync-check
+precommit-fix: fmt lint-fix thinking-check bot-pr-check type performance-test test test-py test-ebpf test-nas sync-check
 
 # Containerized precommit for hosts where privileged tests fail locally (e.g.
 # macOS socket permissions). Builds `Dockerfile.precommit` and runs `make precommit`
@@ -178,3 +178,18 @@ build-nas-tools:
 	@gcc -O3 bin/dependency_sideloader.c -o bin/dependency_sideloader -lcurl
 	@gcc -O3 bin/fs_overdrive.c -o bin/fs_overdrive
 	@gcc -O3 bin/dist_build_client.c -o bin/dist_build_client
+
+# Local sibling-site profiling. Only the isolated export test runs in CI.
+.PHONY: performance performance-run performance-check performance-test
+performance:
+	@node tools/performance/server.mjs
+
+performance-run:
+	@node tools/performance/profile.mjs
+	@node tools/performance/server.mjs --export
+
+performance-check:
+	@node tools/performance/check.mjs
+
+performance-test:
+	@node --test tools/performance/export.test.mjs

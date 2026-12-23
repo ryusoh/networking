@@ -1,0 +1,1050 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Page performance · Lyeutsaon</title>
+  <style>
+    @font-face {
+      font-family: Jet;
+      src: url(JET_FONT);
+    }
+    @font-face {
+      font-family: Syne;
+      src: url(SYNE_FONT);
+      font-weight: 400 800;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --line: #ffffff17;
+      --gold: #f0b90b;
+      --dim: #98a2b2;
+      --green: #51d9ab;
+      --red: #ff817b;
+      --blue: #70bcff;
+    }
+    body {
+      margin: 0;
+      background: radial-gradient(ellipse at 75% 0, #101927, transparent 55%), #05070d;
+      color: #edf1f7;
+      font:
+        12px Jet,
+        monospace;
+      min-height: 100vh;
+    }
+    main {
+      max-width: 1540px;
+      margin: auto;
+      padding: 0 3vw 48px;
+    }
+    header,
+    section,
+    .flex,
+    nav,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      height: 70px;
+      border-bottom: 1px solid var(--line);
+      letter-spacing: 1.8px;
+      font-weight: 700;
+    }
+    header svg {
+      color: var(--gold);
+    }
+    .spacer {
+      flex: 1;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font:
+        700 clamp(30px, 4vw, 46px)/1.1 Syne,
+        sans-serif;
+      letter-spacing: -1.5px;
+    }
+    h2 {
+      font-size: 16px;
+    }
+    h3,
+    header,
+    small,
+    footer {
+      font-size: 11px;
+    }
+    small,
+    h3,
+    footer,
+    p,
+    .muted {
+      color: var(--dim);
+    }
+    h3 {
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+    }
+    p {
+      line-height: 1.6;
+    }
+    section {
+      margin: 29px 0 24px;
+    }
+    button,
+    select {
+      font: inherit;
+      border-radius: 7px;
+      padding: 9px 12px;
+      border: 1px solid var(--line);
+      background: #121823;
+      color: inherit;
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover,
+    tr[data-id]:hover {
+      background: #ffffff0d;
+    }
+    #run {
+      background: var(--gold);
+      color: #100f0a;
+      font-weight: bold;
+      border: 0;
+      padding: 11px 16px;
+    }
+    #run:disabled {
+      opacity: 0.7;
+    }
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #0e131dd9;
+      overflow: hidden;
+      box-shadow: 0 8px 24px #0002;
+    }
+    #stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      margin-bottom: 20px;
+    }
+    .stat {
+      padding: 19px 22px;
+      border-right: 1px solid var(--line);
+      position: relative;
+    }
+    .stat strong {
+      font-size: 27px;
+      display: block;
+      margin: 7px 0 2px;
+    }
+    .spark {
+      position: absolute;
+      right: 8%;
+      top: 28%;
+      height: 40px;
+      display: flex;
+      align-items: end;
+      gap: 3px;
+    }
+    .spark i {
+      width: 4px;
+      border-radius: 2px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.95fr) minmax(350px, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    nav {
+      padding: 15px;
+      gap: 4px;
+    }
+    nav button,
+    #tabs button {
+      background: none;
+      border-color: transparent;
+      color: var(--dim);
+      padding: 7px 10px;
+    }
+    nav button.active,
+    #tabs button.active {
+      background: #f0b90b16;
+      color: var(--gold);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+      text-align: right;
+    }
+    th,
+    td {
+      padding: 13px 10px;
+      border-top: 1px solid var(--line);
+    }
+    th {
+      color: var(--dim);
+      font-weight: 400;
+      font-size: 11px;
+      background: #ffffff03;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+      padding-left: 18px;
+    }
+    td:last-child,
+    th:last-child {
+      padding-right: 18px;
+    }
+    tr[data-id],
+    th[data-key] {
+      cursor: pointer;
+    }
+    tr.selected {
+      background: #f0b90b0c;
+      box-shadow: inset 3px 0 var(--gold);
+    }
+    .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 9px;
+    }
+    aside {
+      padding: 21px;
+    }
+    aside h2 {
+      margin: 10px 0 8px;
+      font-size: 19px;
+    }
+    aside h3 {
+      margin-bottom: 13px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--line);
+      margin: 19px 0;
+    }
+    .note {
+      margin-top: 15px;
+      background: #f0b90b0b;
+      border-left: 2px solid var(--gold);
+      padding: 12px;
+      color: #e4d6ad;
+      line-height: 1.65;
+      overflow-wrap: anywhere;
+    }
+    .line {
+      display: grid;
+      grid-template-columns: 74px 1fr 72px;
+      gap: 10px;
+      align-items: center;
+      text-align: right;
+      margin: 10px 0;
+    }
+    .line span:first-child {
+      text-align: left;
+      color: var(--dim);
+    }
+    .track {
+      background: #ffffff0d;
+      height: 6px;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .track i {
+      display: block;
+      height: 100%;
+      border-radius: 4px;
+    }
+    .path {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      direction: ltr;
+      text-align: left;
+    }
+    .resource {
+      margin: 12px 0;
+      font-size: 11px;
+    }
+    .resource .track {
+      margin-top: 6px;
+      height: 4px;
+    }
+    .resource span {
+      white-space: nowrap;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    footer {
+      margin-top: 20px;
+      line-height: 1.8;
+    }
+    details {
+      margin-top: 15px;
+      line-height: 1.8;
+      overflow-wrap: anywhere;
+      color: var(--dim);
+    }
+    summary {
+      cursor: pointer;
+    }
+    #status {
+      letter-spacing: 0;
+      font-weight: 400;
+    }
+    @media (max-width: 1340px) {
+      .spark {
+        right: 5%;
+      }
+      .spark i {
+        width: 3px;
+      }
+      .stat {
+        padding: 18px 14px;
+      }
+      .stat strong {
+        font-size: 23px;
+      }
+      th,
+      td {
+        padding: 13px 7px;
+      }
+    }
+    @media (max-width: 1180px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      .spark i {
+        width: 3px;
+      }
+    }
+    @media (max-width: 900px) {
+      #stats {
+        grid-template-columns: 1fr 1fr;
+      }
+      .spark {
+        display: none;
+      }
+    }
+    @media (max-width: 620px) {
+      .stat {
+        padding: 12px;
+      }
+      .stat strong {
+        font-size: 21px;
+      }
+      nav {
+        padding: 7px;
+      }
+      nav button {
+        padding: 7px;
+      }
+      header {
+        height: auto;
+        padding: 15px 0;
+      }
+      .grid {
+        gap: 12px;
+      }
+      main {
+        padding: 0 12px 24px;
+      }
+      td,
+      th {
+        padding: 11px 8px;
+      }
+      .scroll {
+        max-height: 415px;
+      }
+      #status {
+        width: 100%;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <svg
+        width="29"
+        height="26"
+        viewBox="0 0 30 26"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.4"
+        stroke-linejoin="round"
+      >
+        <path d="M0 14h7L11 3l6 20 5-14 3 5h5" /></svg
+      >LYEUTSAON <span class="muted">/</span> PROFILER <span class="spacer"></span
+      ><span id="status" class="muted"></span
+      ><select id="schedule" aria-label="Profiling schedule while server runs">
+        <option value="0">Manual</option>
+        <option value="1">Hourly</option>
+        <option value="6">Every 6 h</option>
+        <option value="24">Daily</option></select
+      ><button id="run">▶ Run profile</button>
+    </header>
+    <section>
+      <div>
+        <h1>Page performance</h1>
+        <p style="margin-top: 8px">Local Chromium · 1440 × 900 · Median of 3 cold visits</p>
+      </div>
+      <div class="spacer"></div>
+      <label
+        >Run
+        <select id="history"></select></label
+      ><button id="csv">↓ CSV</button>
+    </section>
+    <div id="stats" class="panel"></div>
+    <div class="grid">
+      <div class="panel">
+        <nav id="filters"></nav>
+        <div class="scroll"><table id="pages"></table></div>
+        <p style="padding: 14px 18px; border-top: 1px solid var(--line); font-size: 11px">
+          Δ vs previous run · ↗ regression · ! incomplete or errors
+        </p>
+      </div>
+      <aside class="panel" id="detail"></aside>
+    </div>
+    <footer id="footer"></footer>
+    <details>
+      <summary>Method &amp; thresholds</summary>
+      Each visit starts in a new browser context with service workers blocked. Local files are
+      served without compression. External dependencies use the current network. Measurements end
+      after 1.8 s plus two frames and 50 ms following load. FCP and LCP measure first contentful and
+      largest contentful paint. Block sums portions of long tasks beyond 50 ms after FCP through
+      sampling. CLS uses the largest shift window. Transfer includes the document and completed
+      resource timings visible to Chromium. Cross-origin bytes may be unavailable. Lab targets are
+      LCP ≤ 2.5 s, FCP ≤ 1.8 s, load ≤ 3 s, blocking ≤ 200 ms, CLS ≤ 0.1 and transfer ≤ 2 MiB.
+      Summary bars follow table order and use a square root scale to show small values. Priority
+      sorts by largest ratio to target. A red arrow flags increases above 20% and a minimum change
+      of 100 ms for paints and blocking, 150 ms for load, 0.02 for CLS or 100 KiB for transfer.
+      Confirm changes on repeated runs before attributing them to code. Missing values are excluded
+      from medians. Diagnostics show one actual visit closest to the selected metric median.
+      Headless graphics performance may differ from a physical display.
+    </details>
+  </main>
+  <script>
+    const runs = JSON.parse('RUN_DATA');
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) =>
+      String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+    const names = {
+      anki: 'Anki',
+      fund: 'Fund',
+      'ryusoh.github.io': 'Portfolio'
+    };
+    const colors = {
+      anki: '#70bcff',
+      fund: '#f0b90b',
+      'ryusoh.github.io': '#d89afc'
+    };
+    const labels = {
+      lcp: 'LCP',
+      fcp: 'FCP',
+      load: 'Load',
+      blocking: 'Block',
+      cls: 'CLS',
+      kb: 'Transfer'
+    };
+    const budgets = {
+      lcp: 2500,
+      fcp: 1800,
+      load: 3000,
+      blocking: 200,
+      cls: 0.1,
+      kb: 2048
+    };
+    const keys = Object.keys(labels);
+    const fmt = (v, k) =>
+      v == null
+        ? '—'
+        : k === 'cls'
+          ? v.toFixed(3)
+          : k === 'kb'
+            ? v >= 1024
+              ? (v / 1024).toFixed(2) + ' MiB'
+              : Math.round(v) + ' KiB'
+            : v >= 1000
+              ? (v / 1000).toFixed(2) + ' s'
+              : Math.round(v) + ' ms';
+    const ink = (k, v) =>
+      v == null
+        ? 'var(--dim)'
+        : v > budgets[k] * 2
+          ? 'var(--red)'
+          : v > budgets[k]
+            ? 'var(--gold)'
+            : 'var(--green)';
+    function median(values) {
+      const a = values.filter(Number.isFinite).sort((a, b) => a - b);
+      return a.length
+        ? (a[Math.floor(a.length / 2)] + a[Math.floor((a.length - 1) / 2)]) / 2
+        : null;
+    }
+    for (const r of runs)
+      for (const p of r.pages) {
+        p.id = p.repo + p.path;
+        p.name = names[p.repo] + ' ' + p.path;
+        for (const k of keys) p[k] = median(p.samples.map((s) => s[k]));
+        p.worst = keys.reduce((a, b) => (p[b] / budgets[b] > p[a] / budgets[a] ? b : a));
+        p.warn = p.samples.some((s) => s.error || s.errors?.length || s.lcp == null);
+      }
+    let index = 0,
+      repo = '',
+      sort = 'worst',
+      dir = -1,
+      selected = '',
+      tab = 'slow';
+    const stamp = (r) =>
+      new Date(r.date).toLocaleString('en-GB', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+    const previous = (p) => runs[index + 1]?.pages.find((q) => q.id === p.id);
+    const metric = () => (keys.includes(sort) ? sort : 'lcp');
+    function delta(p, k) {
+      const a = previous(p)?.[k],
+        b = p[k];
+      if (a == null || b == null) return '—';
+      return (
+        '<span style="color:var(--' +
+        (a === b ? 'dim' : a > b ? 'green' : 'red') +
+        ')">' +
+        (b > a ? '+' : b < a ? '−' : '') +
+        fmt(Math.abs(b - a), k) +
+        '</span>'
+      );
+    }
+    function visible() {
+      const value = (p) => (sort === 'worst' ? p[p.worst] / budgets[p.worst] : p[sort]);
+      return runs[index].pages
+        .filter((p) => !repo || repo === p.repo)
+        .sort((a, b) =>
+          sort === 'name'
+            ? dir * a.name.localeCompare(b.name)
+            : value(a) == null
+              ? 1
+              : value(b) == null
+                ? -1
+                : dir * (value(a) - value(b))
+        );
+    }
+    function regression(p) {
+      const before = previous(p);
+      const floor = {
+        lcp: 100,
+        fcp: 100,
+        load: 150,
+        blocking: 100,
+        cls: 0.02,
+        kb: 100
+      };
+      return (
+        before &&
+        keys.filter(
+          (k) =>
+            p[k] != null &&
+            before[k] != null &&
+            p[k] - before[k] > Math.max(floor[k], before[k] * 0.2)
+        )
+      );
+    }
+    function render() {
+      const r = runs[index],
+        rows = visible(),
+        k = metric();
+      const p = rows.find((p) => p.id === selected) || rows[0];
+      selected = p.id;
+      $('filters').innerHTML =
+        Object.entries({ '': 'All pages', ...names })
+          .map(
+            ([key, label]) =>
+              '<button class="' +
+              (repo === key ? 'active' : '') +
+              '" data-filter="' +
+              key +
+              '">' +
+              label +
+              '</button>'
+          )
+          .join('') +
+        '<span class="spacer"></span><small>' +
+        rows.length +
+        ' pages</small><button data-key="worst" class="' +
+        (sort === 'worst' ? 'active' : '') +
+        '">Priority ' +
+        (sort === 'worst' ? (dir === -1 ? '↓' : '↑') : '') +
+        '</button>';
+      $('stats').innerHTML = ['lcp', 'load', 'blocking', 'kb']
+        .map((key, i) => {
+          const values = rows.map((p) => p[key]),
+            max = Math.max(1, ...values);
+          const color = ['#70bcff', '#51d9ab', '#f0b90b', '#c59aff'][i];
+          return (
+            '<div class="stat"><h3>' +
+            ['Median LCP', 'Median load', 'Blocking time', 'Transfer size'][i] +
+            '</h3><strong>' +
+            fmt(median(values), key) +
+            '</strong><small>' +
+            values.filter((v) => v > budgets[key]).length +
+            ' over ' +
+            fmt(budgets[key], key) +
+            '</small><div class="spark">' +
+            rows
+              .map(
+                (p) =>
+                  '<i title="' +
+                  p.name +
+                  ' · ' +
+                  fmt(p[key], key) +
+                  '" style="background:' +
+                  color +
+                  ';height:' +
+                  Math.max(5, Math.sqrt(p[key] / max) * 100) +
+                  '%;opacity:' +
+                  (p[key] == null ? 0 : 0.55 + (0.45 * p[key]) / max) +
+                  '"></i>'
+              )
+              .join('') +
+            '</div></div>'
+          );
+        })
+        .join('');
+      $('pages').innerHTML =
+        '<thead><tr>' +
+        Object.entries({ name: 'Page', ...labels })
+          .map(
+            ([key, label]) =>
+              '<th tabindex="0" data-key="' +
+              key +
+              '">' +
+              label +
+              (sort === key ? (dir === 1 ? ' ↑' : ' ↓') : '') +
+              '</th>'
+          )
+          .join('') +
+        '<th>Δ ' +
+        labels[k] +
+        '</th></tr></thead><tbody>' +
+        rows
+          .map(
+            (q) =>
+              '<tr tabindex="0" data-id="' +
+              q.id +
+              '" class="' +
+              (q === p ? 'selected' : '') +
+              '"><td><span class="dot" style="background:' +
+              colors[q.repo] +
+              '"></span>' +
+              q.name +
+              (regression(q)?.length
+                ? ' <span style="color:var(--red)" title="Regressed · ' +
+                  regression(q)
+                    .map((k) => labels[k])
+                    .join(', ') +
+                  '">↗</span>'
+                : '') +
+              (q.warn
+                ? ' <span title="Incomplete visit or page error" style="color:var(--red)">!</span>'
+                : '') +
+              '</td>' +
+              keys
+                .map(
+                  (key) =>
+                    '<td style="color:' +
+                    (q[key] > budgets[key] || key === k ? ink(key, q[key]) : 'inherit') +
+                    '">' +
+                    fmt(q[key], key) +
+                    '</td>'
+                )
+                .join('') +
+              '<td>' +
+              delta(q, k) +
+              '</td></tr>'
+          )
+          .join('') +
+        '</tbody>';
+      $('footer').innerHTML =
+        'Chromium ' +
+        r.browser +
+        ' · ' +
+        Object.entries(r.repos)
+          .map(([key, v]) => names[key] + ' ' + v)
+          .join(' · ') +
+        ' · * modified checkout';
+      detail(p, k);
+    }
+    function detail(p, k) {
+      const s = p.samples
+        .filter((t) => !t.error)
+        .sort(
+          (a, b) => Math.abs((a[k] ?? Infinity) - p[k]) - Math.abs((b[k] ?? Infinity) - p[k])
+        )[0];
+      const errors = [
+        ...new Set(
+          p.samples.flatMap((t) =>
+            t.error ? [t.error] : [...t.errors, ...(t.lcp == null ? ['LCP unavailable'] : [])]
+          )
+        )
+      ];
+      let html =
+        '<h3>Page diagnostics</h3><h2>' +
+        p.name +
+        '</h2><p>' +
+        p.samples.filter((s) => s[k] != null).length +
+        '/3 ' +
+        labels[k] +
+        ' samples · ' +
+        p.samples.map((s) => fmt(s[k], k)).join(' / ') +
+        '</p>';
+      if (regression(p)?.length)
+        html +=
+          '<p style="color:var(--red)">↗ ' +
+          regression(p)
+            .map((key) => labels[key] + ' ' + delta(p, key))
+            .join(' · ') +
+          '</p>';
+      if (errors.length)
+        html +=
+          '<details open><summary style="color:var(--red)">Visit warnings</summary>' +
+          errors.map(esc).join('<br>') +
+          '</details>';
+      if (!s) {
+        $('detail').innerHTML = html;
+        return;
+      }
+      const w = p.worst,
+        heavy = s.large[0],
+        script = s.scripts[0];
+      const advice = {
+        blocking:
+          'Inspect ' +
+          (script
+            ? esc(script.path + ' ' + script.fn) + ' (' + fmt(script.ms) + ')'
+            : 'the main thread') +
+          '. Split long work or defer initialization. Longest task ' +
+          fmt(Math.max(0, ...s.tasks.map((t) => t[1]))) +
+          '.',
+        kb:
+          'Start with ' +
+          esc(heavy?.path) +
+          ' (' +
+          fmt(heavy?.kb, 'kb') +
+          '). Check compression, lazy loading and unused bytes.',
+        load:
+          'Check load dependencies and defer noncritical resources. Slowest request ' +
+          esc(s.slow[0]?.path) +
+          ' (' +
+          fmt(s.slow[0]?.ms) +
+          ').',
+        lcp: 'Prioritize ' + esc(s.element || 'the largest element') + ' and remove render delays.',
+        cls: 'Reserve space for late content and images.',
+        fcp: 'Inspect blocking styles, fonts and synchronous scripts before first paint.'
+      };
+      if (heavy?.path.endsWith('.json')) {
+        advice.kb =
+          'Try fetching only the initial view of ' +
+          esc(heavy.path) +
+          ' (' +
+          fmt(heavy.kb, 'kb') +
+          '). Load historical detail on demand.';
+      }
+      if (s.large.some((t) => t.path.includes('three.module')) && w === 'blocking') {
+        advice.blocking += ' Compare with WebGL paused to isolate rendering costs.';
+      }
+      if (heavy?.path === '/graph/graph_data.json') {
+        advice.blocking +=
+          ' Test rendering a subset of nodes first and moving graph preparation to a worker.';
+      }
+      const other = keys.filter((key) => key !== w && p[key] > budgets[key]);
+      html +=
+        '<div class="note">' +
+        (p[w] > budgets[w]
+          ? '<b>' +
+            labels[w] +
+            ' · ' +
+            (p[w] / budgets[w]).toFixed(1) +
+            '× target</b><br>' +
+            advice[w] +
+            (other.length
+              ? '<details><summary>Also over target · ' +
+                other.map((key) => labels[key]).join(', ') +
+                '</summary>' +
+                other.map((key) => '<p>' + labels[key] + ' · ' + advice[key] + '</p>').join('') +
+                '</details>'
+              : '')
+          : p.warn
+            ? 'Resolve visit warnings before comparing.'
+            : 'Within all targets. Track ' + labels[w] + ' on the next run.') +
+        '</div>';
+      const times = {
+        TTFB: s.ttfb,
+        FCP: s.fcp,
+        DOM: s.dcl,
+        Load: s.load,
+        LCP: s.lcp
+      };
+      const max = Math.max(1, ...Object.values(times));
+      html +=
+        '<hr><h3>Visit ' +
+        (p.samples.indexOf(s) + 1) +
+        ' · timeline</h3>' +
+        Object.entries(times)
+          .map(
+            ([key, v]) =>
+              '<div class="line"><span>' +
+              key +
+              '</span><div class="track"><i style="width:' +
+              (100 * v) / max +
+              '%;background:var(--' +
+              (key === 'LCP' ? 'gold' : 'blue') +
+              ')"></i></div>' +
+              fmt(v) +
+              '</div>'
+          )
+          .join('') +
+        '<p class="path" title="' +
+        esc(s.element || '') +
+        '">LCP · ' +
+        esc(s.element || 'Unavailable') +
+        '</p>';
+      html +=
+        '<hr><h3>' +
+        s.requests +
+        ' requests · ' +
+        s.tasks.length +
+        ' long tasks</h3><div id="tabs">' +
+        Object.entries({
+          slow: 'Slowest',
+          large: 'Largest',
+          scripts: 'Scripts'
+        })
+          .map(
+            ([key, label]) =>
+              '<button data-tab="' +
+              key +
+              '" class="' +
+              (key === tab ? 'active' : '') +
+              '">' +
+              label +
+              '</button>'
+          )
+          .join('') +
+        '</div>';
+      const list = s[tab],
+        size = (t) => (tab === 'large' ? t.kb : t.ms),
+        scale = Math.max(1, ...list.map((t) => size(t) + (tab === 'slow' ? t.start : 0)));
+      html += list.length
+        ? list
+            .map((t) => {
+              const path = esc(t.path + (t.fn ? ' · ' + t.fn : ''));
+              return (
+                '<div class="resource"><div class="flex" style="flex-wrap:nowrap"><div class="path spacer" title="' +
+                path +
+                '">' +
+                (path.length > 39
+                  ? '…' + esc((t.path + (t.fn ? ' · ' + t.fn : '')).slice(-38))
+                  : path) +
+                '</div><span>' +
+                fmt(size(t), tab === 'large' ? 'kb' : 'ms') +
+                '</span></div><div class="track"><i style="margin-left:' +
+                (tab === 'slow' ? (100 * t.start) / scale : 0) +
+                '%;width:' +
+                (100 * size(t)) / scale +
+                '%;background:var(--blue)"></i></div></div>'
+              );
+            })
+            .join('')
+        : '<p>No attributed scripts ≥ 30 ms in long frames.</p>';
+      const past = runs.map((r) => r.pages.find((q) => q.id === p.id)?.[k]);
+      const high = Math.max(1, ...past.filter(Number.isFinite));
+      html +=
+        '<hr><h3>' +
+        labels[k] +
+        ' history</h3>' +
+        runs
+          .map(
+            (r, i) =>
+              '<div class="flex" style="margin:7px 0;color:' +
+              (i === index ? 'var(--gold)' : 'inherit') +
+              '">' +
+              stamp(r) +
+              '<div class="track spacer"><i style="background:' +
+              ink(k, past[i]) +
+              ';width:' +
+              (100 * (past[i] || 0)) / high +
+              '%"></i></div>' +
+              fmt(past[i], k) +
+              '</div>'
+          )
+          .join('');
+      $('detail').innerHTML =
+        html + '<button id="brief" style="margin-top:12px">↓ Improvement brief</button>';
+      $('brief').onclick = () => {
+        const r = runs[index],
+          before = previous(p);
+        const text = [
+          '# ' + p.id + 'index.html',
+          '',
+          r.date + ' · ' + r.repos[p.repo] + ' · Chromium ' + r.browser,
+          'Local 1440 × 900, three cold visits. Compare again under the same conditions.',
+          '',
+          '| Metric | Median | Previous | Target | Raw visits |',
+          '|---|---|---|---|---|',
+          ...keys.map((key) =>
+            [
+              labels[key],
+              fmt(p[key], key),
+              fmt(before?.[key], key),
+              fmt(budgets[key], key),
+              p.samples.map((v) => fmt(v[key], key)).join(' / ')
+            ].join(' | ')
+          ),
+          '',
+          '## Investigation',
+          ...errors.map((e) => '- Visit warning – ' + e),
+          ...keys
+            .filter((key) => p[key] > budgets[key])
+            .map(
+              (key) =>
+                '- ' +
+                labels[key] +
+                ' · ' +
+                new DOMParser().parseFromString(advice[key], 'text/html').body.textContent
+            ),
+          '',
+          'Evidence from visit ' +
+            (p.samples.indexOf(s) + 1) +
+            ' selected by ' +
+            labels[k] +
+            ' proximity to median',
+          ...s.large.slice(0, 3).map((t) => '- Transfer · ' + fmt(t.kb, 'kb') + ' · ' + t.path),
+          ...s.slow.slice(0, 3).map((t) => '- Duration · ' + fmt(t.ms) + ' · ' + t.path),
+          ...s.scripts
+            .slice(0, 3)
+            .map((t) => '- Long frame script · ' + fmt(t.ms) + ' · ' + t.path + ' ' + t.fn),
+          '',
+          '## Verification',
+          '- [ ] Isolate the cause with one change and check visual and functional parity.',
+          '- [ ] Run the profiler again and compare all medians with the baseline and sample spread.',
+          '- [ ] Check sibling pages for regressions before keeping the change.'
+        ];
+        download(p.id.replaceAll('/', '-') + 'performance.md', text.join('\n'), 'text/markdown');
+      };
+    }
+    function download(filename, content, type) {
+      const a = document.createElement('a');
+      a.download = filename;
+      a.href = URL.createObjectURL(new Blob([content], { type }));
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    document.addEventListener('click', (e) => {
+      const target = e.target.closest('[data-key],[data-id],[data-filter],[data-tab]');
+      if (!target) return;
+      const { key, id, filter, tab: t } = target.dataset;
+      if (key) {
+        dir = sort === key ? -dir : key === 'name' ? 1 : -1;
+        sort = key;
+      }
+      if (id) selected = id;
+      if (filter !== undefined) {
+        repo = filter;
+        selected = '';
+      }
+      if (t) tab = t;
+      render();
+      if (id && innerWidth <= 1180) $('detail').scrollIntoView({ behavior: 'smooth' });
+    });
+    $('pages').onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        const el = e.target;
+        el.click();
+        document
+          .querySelector(
+            el.dataset.key
+              ? '[data-key="' + el.dataset.key + '"]'
+              : '[data-id="' + el.dataset.id + '"]'
+          )
+          .focus();
+      }
+    };
+    $('csv').onclick = () => {
+      const data = [
+        [
+          'date',
+          'page',
+          'revision',
+          'lcp_ms',
+          'fcp_ms',
+          'load_ms',
+          'blocking_ms',
+          'cls',
+          'transfer_KiB',
+          'warnings'
+        ],
+        ...visible().map((p) => [
+          runs[index].date,
+          p.id,
+          runs[index].repos[p.repo],
+          ...keys.map((k) => p[k]),
+          p.warn
+        ])
+      ];
+      download('performance.csv', data.map((row) => row.join(',')).join('\n'), 'text/csv');
+    };
+    $('history').innerHTML = runs
+      .map((r, i) => '<option value="' + i + '">' + stamp(r) + '</option>')
+      .join('');
+    $('history').onchange = (e) => {
+      index = Number(e.target.value);
+      render();
+    };
+    if (runs.length) render();
+    else {
+      $('detail').textContent = 'Run a profile to capture the first baseline.';
+      $('csv').disabled = true;
+    }
+    if (location.protocol === 'file:') {
+      $('schedule').hidden = true;
+      $('run').hidden = true;
+      $('status').textContent = 'Offline report';
+    } else {
+      async function poll(action = '') {
+        try {
+          const s = await (
+            await fetch(action || '/status', {
+              method: action ? 'POST' : 'GET'
+            })
+          ).json();
+          if (s.done && s.done > performance.timeOrigin) return location.reload();
+          $('schedule').value = s.hours;
+          $('run').disabled = s.busy;
+          $('status').textContent = s.error || (s.busy ? s.message : '● Ready');
+        } catch {
+          $('status').textContent = 'Profiler offline';
+        }
+      }
+      $('run').onclick = () => poll('/run');
+      $('schedule').onchange = (e) => poll('/schedule/' + e.target.value);
+      poll();
+      setInterval(() => poll(), 2000);
+    }
+  </script>
+</html>
