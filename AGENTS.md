@@ -15,6 +15,9 @@ Independent networking and browser tooling subprojects: Chrome MV3 extension
 Interactive agent in chat (Jules retired — `docs/gates.md`). Edit build files,
 Makefiles, configs, and dependencies whenever the task calls for it.
 
+- Before finishing substantive tasks, silently check for friction. Run
+  `/retro` automatically for user corrections, repeated failures, wasted
+  investigation or missing knowledge. Skip clean tasks silently.
 - **Shared checkout on `main`:** The user reviews diffs in VSCode and commits
   accepted work. If your edits vanish from `git status`, run
   `git log --oneline -3` once (user commit) and continue from `HEAD`.

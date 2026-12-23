@@ -9,7 +9,25 @@ You just finished a task. Run a **compounding-loop retrospective** so the next
 task in this repo is closer to one-shot. Be honest and concrete, and prefer
 patching the repo over re-explaining things in chat.
 
-Work through these steps:
+## When to run
+
+An explicit `/retro` runs the full workflow below, even without a focus area.
+For automatic runs, review only the task just completed, once, before final
+handoff. In shared work, workers pass evidence to the coordinator, who runs
+the review.
+
+- For minor friction, check the relevant guidance or tool first. If it
+  already covers the issue, stop silently.
+- For user corrections, repeated failures, avoidable investigation or missing
+  knowledge, apply the steps below to that issue. Prioritize a regression
+  check for repeat bugs.
+- Evaluate the evidence in step 7 before editing. With inconclusive evidence,
+  leave the repo unchanged and omit the empty report. Keep unrelated fixes
+  out of the task diff and flag actionable follow-ups separately.
+- Respect read-only tasks and approval boundaries. Report any changes and
+  checks with the task result. A retro never triggers another retro.
+
+## Full workflow
 
 1. **Diagnose the friction.** Look back over this session and name the specific
    things that cost tokens or back-and-forth: wrong guesses, missing context,
