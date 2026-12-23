@@ -43,6 +43,8 @@ node tools/performance/trial.mjs fund/terminal/ blocking \
 
 Require all four comparisons to pass, a repeatable gain beyond observed variation and no regressions on other pages. Investigate any new over-budget metrics and reject noisy or ambiguous gains. On failure, undo only this attempt's edits, verify the prior state and preserve unrelated work. Stop if concurrent changes make reversal unsafe. Never reset a checkout.
 
-Compare failed pairs with the report's `controls` and the raw visits. A matching control flag helps diagnose variability and never waives a failure. If unchanged pages repeatedly block the trial, report the evidence and stop until you can identify a specific cause to address. Keep all attempts.
+Before retrying a failed trial, compare `controls` with each run's `evidence`. Check visit order and shared code for other pages. For load flags, compare `externalBeforeLoad` duration and the gap to load across visits, then verify the dependency. Timing and control flags alone never waive a failure.
+
+If unchanged pages repeatedly block a trial, report the failed pairs and stop until you identify a specific cause to address. If shipping was requested, the gain is repeatable, all functional and visual checks passed and only verified unrelated pages or external delays failed, ask about a trial-specific exception before waiting for an idle machine. Ship a failed trial only with explicit approval covering those failures. Keep all attempts and original verdicts.
 
 Record run IDs, revisions, medians, spread, files, verification results and keep/revert decision in the experiment log. For RSI use accepted candidate runs as the next baselines, rerank and continue while the stop conditions allow. Report gains, unresolved issues and evidence paths. Leave accepted work for review unless explicitly asked to ship. Scheduled dashboard runs only collect data.

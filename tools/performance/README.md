@@ -40,6 +40,10 @@ node tools/performance/trial.mjs fund/terminal/ kb \
 
 Each entry in `comparisons` uses the same rules as `make performance-gate`. The command exits 0 if all four pass, 1 if any fail, or 2 for invalid inputs. The `controls` section lists regressions between the two baselines and between the two candidates. Use these to investigate variation on unchanged pages. They never change a verdict.
 
+On failure, each entry in `runs` includes `evidence` for the target and all page metrics flagged across the four comparisons. Each page has a one-based `position` in the capture and three `samples` in visit order.
+
+For load timing, `externalBeforeLoad` shows the last external HTTP(S) request to finish by the load event among the visit’s ten slowest resources, if any. The `gap` is the time in milliseconds from request completion to load. Compare it across visits and verify that the page depends on the resource before attributing a delay. Timing alone cannot establish causation.
+
 ### Agent input
 
 Use `make performance-brief` for the latest local capture, optionally with `CANDIDATE=/path/run.json`. The running dashboard serves the same schema for its displayed latest capture at [GET /api/performance](http://127.0.0.1:4123/api/performance). No browser automation is needed to read it. The endpoint returns HTTP 404 before the first run and 422 for invalid samples.

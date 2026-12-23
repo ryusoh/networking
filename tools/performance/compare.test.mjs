@@ -142,7 +142,52 @@ test('trial requires an improvement against both baselines and four ordered capt
   assert.equal(status, 0);
   assert.equal(report.pass, true);
   assert.equal(report.controls.baseline.length, 1);
+  assert.ok(report.runs.every((capture) => !('evidence' in capture)));
   assert.equal(trial(t, [...captures.slice(0, 3), run(4, 550)]).status, 1);
   assert.equal(trial(t, [...captures.slice(0, 3), captures[2]]).status, 2);
   assert.equal(trial(t, captures.slice(1)).status, 2);
+});
+
+test('failed trials show visit order and external timing without excusing a regression', (t) => {
+  const captures = [run(1, 800), run(2, 800), run(3, 300), run(4, 300)];
+  for (const capture of captures) {
+    capture.pages.unshift({ ...run(1, 0).pages[0], path: '/other/' });
+  }
+  const { samples } = captures[3].pages[0];
+  samples[0].load = 900;
+  samples[0].slow = [null, { path: 'https://cdn.example/missing' }];
+  samples[1].load = 800;
+  samples[1].slow = [
+    { path: 'https://cdn.example/late', start: 30, ms: 800 },
+    { path: 'https://cdn.example/early', start: 10, ms: 750 },
+    { path: 'https://cdn.example/module', start: 100, ms: 680 },
+    { path: '/local', start: 300, ms: 490 }
+  ];
+  const { status, report } = trial(t, captures);
+  assert.equal(status, 1);
+  assert.equal(report.pass, false);
+  assert.equal(report.comparisons.filter((pair) => !pair.pass).length, 2);
+  for (const [i, { evidence }] of report.runs.entries()) {
+    assert.deepEqual(
+      evidence.map((p) => [p.page, p.position]),
+      [
+        ['fund/other/', 1],
+        ['fund/', 2]
+      ]
+    );
+    assert.deepEqual(
+      evidence[0].samples.map((s) => s.load),
+      i === 3 ? [900, 800, 500] : [500, 500, 500]
+    );
+  }
+  const [other, focus] = report.runs[3].evidence;
+  assert.deepEqual(other.samples[0], { load: 900 });
+  assert.deepEqual(other.samples[1].externalBeforeLoad, {
+    path: 'https://cdn.example/module',
+    start: 100,
+    ms: 680,
+    gap: 20
+  });
+  assert.deepEqual(other.samples[2], { load: 500 });
+  assert.deepEqual(focus.samples[0], { blocking: 300 });
 });
