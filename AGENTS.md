@@ -18,6 +18,8 @@ Makefiles, configs, and dependencies whenever the task calls for it.
 - **Shared checkout on `main`:** The user reviews diffs in VSCode and commits
   accepted work. If your edits vanish from `git status`, run
   `git log --oneline -3` once (user commit) and continue from `HEAD`.
+- **Sibling repos:** Run `./siblings` for workspace status and `./siblings --help`
+  for search and serial checks. See [setup](docs/gates.md#working-across-repositories).
 - **Multi-step workflows:** Re-anchor from disk-backed state (`.agents/state/`
   via `tools/task_harness.py` or the governing findings doc) plus `git status`
   and `git log` at commit boundaries and after compaction.

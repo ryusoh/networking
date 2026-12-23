@@ -4,6 +4,23 @@ Implementation detail and day-one measurements for the repository's preventive
 gates. This used to live in `AGENTS.md`; the binding rules still live there —
 this doc is the reference for how each gate works and why it was wired.
 
+## Working across repositories
+
+Keep `ryusoh.github.io`, `fund`, `networking` and `anki` in one directory or
+set `SIBLINGS_ROOT` to their parent. The shared Python 3 runner lives in
+`ryusoh.github.io`. From this checkout, run `./siblings` for status,
+`./siblings grep TEXT` for a literal search of tracked files, or
+`./siblings diff` to review changes.
+
+`./siblings check` runs `make sync-check` in sequence. Preview heavier checks
+with `./siblings --repo networking --repo anki gate --dry-run`. Omit
+`--dry-run` to run them serially. On macOS, the networking gate uses
+`make precommit-docker`, which rebuilds local C binaries inside Linux.
+Its build context contains only Dockerfile.precommit and the three dependency
+manifests. Keep the copy list in sync with Dockerfile inputs. The container
+trusts the mounted checkout at `/app` for Git commands. For linked worktrees
+it also mounts the shared Git directory read-only at its original path.
+
 ## Dependency-structure gate (`make depcheck`)
 
 `make depcheck` (wired into `make lint`, hence into `make precommit`) runs
