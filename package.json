@@ -31,6 +31,9 @@
       "/node_modules/",
       "/__tests__/helpers/"
     ],
+    "modulePathIgnorePatterns": [
+      "<rootDir>/reports/performance/"
+    ],
     "collectCoverageFrom": [
       "adblock/*.js"
     ],

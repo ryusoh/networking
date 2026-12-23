@@ -41,10 +41,18 @@ precommit-docker:
 		colima start || { echo "Failed to start Colima. Install with: brew install colima"; exit 1; }; \
 	fi
 	@echo "Building precommit Docker image..."
-	@docker build -t $(PRECOMMIT_DOCKER_IMAGE) -f Dockerfile.precommit .
+	@set -e; context=$$(mktemp -d); trap 'rm -rf "$$context"' EXIT; \
+	cp Dockerfile.precommit requirements-dev.txt package.json package-lock.json "$$context/"; \
+	docker build -t $(PRECOMMIT_DOCKER_IMAGE) -f "$$context/Dockerfile.precommit" "$$context"
 	@echo "Running precommit in Docker..."
-	@docker run --rm -v "$$(pwd)":/app -v /app/node_modules $(PRECOMMIT_DOCKER_IMAGE) \
-		sh -c 'make -C nas_tools clean && make -C nas_proxy clean && python3 tools/sync_commands.py && make precommit'
+	@set -e; set --; \
+	if test -f .git; then \
+		common=$$(git rev-parse --path-format=absolute --git-common-dir); \
+		set -- -v "$$common:$$common:ro"; \
+	fi; \
+	docker run --rm "$$@" -v "$$(pwd)":/app -v /app/node_modules \
+		-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/app \
+		$(PRECOMMIT_DOCKER_IMAGE)
 
 # Stream-of-consciousness gate (AGENTS.md non-negotiable #9): deterministic scan
 # of all git-tracked sources (py/js/css/c/h/sh) for thinking-out-loud comments

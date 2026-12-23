@@ -4,6 +4,7 @@ module.exports = [
       '**/node_modules/**',
       '**/_metadata/**',
       '**/coverage/**',
+      'reports/performance/**',
       '**/dist/**',
       '**/*.min.js',
       '**/research/**',
