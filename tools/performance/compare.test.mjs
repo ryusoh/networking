@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -95,4 +95,54 @@ test('explicit candidate brief requires no local history', (t) => {
     env: { ...process.env, BASELINE: '', CANDIDATE: candidate, PROFILE_OUTPUT: dir }
   });
   assert.deepEqual(JSON.parse(stdout), JSON.parse(JSON.stringify(brief(data))));
+});
+
+function trial(t, captures) {
+  const dir = mkdtempSync(resolve(tmpdir(), 'perf-trial-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = captures.map((capture, i) => {
+    const file = resolve(dir, i + '.json');
+    writeFileSync(file, JSON.stringify(capture));
+    return file;
+  });
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    [resolve(source, 'trial.mjs'), target.page, target.metric, ...files],
+    { encoding: 'utf8' }
+  );
+  assert.equal(stderr, '');
+  return { status, report: JSON.parse(stdout) };
+}
+
+test('trial keeps all four verdicts even when a regression also appears between baselines', (t) => {
+  const captures = [run(1, 800), run(2, 800), run(3, 300), run(4, 300)];
+  for (const [i, capture] of captures.entries()) {
+    capture.repos.anki = 'def';
+    const page = run(1, 0, [500, 750, 500, 750][i]).pages[0];
+    capture.pages.push({ ...page, repo: 'anki' });
+  }
+  const { status, report } = trial(t, captures);
+  assert.equal(status, 1);
+  assert.equal(report.pass, false);
+  assert.equal(report.controls.baseline[0].page, 'anki/');
+  assert.equal(report.controls.candidate[0].metric, 'load');
+  const expected = captures.slice(0, 2).flatMap((before) =>
+    captures.slice(2).map((after) => {
+      const { pass, focus, regressions } = compare(before, after, target);
+      return { before: before.date, after: after.date, pass, focus, regressions };
+    })
+  );
+  assert.deepEqual(report.comparisons, expected);
+  assert.equal(expected.filter((pair) => pair.pass).length, 3);
+});
+
+test('trial requires an improvement against both baselines and four ordered captures', (t) => {
+  const captures = [run(1, 600), run(2, 900), run(3, 300), run(4, 300)];
+  const { status, report } = trial(t, captures);
+  assert.equal(status, 0);
+  assert.equal(report.pass, true);
+  assert.equal(report.controls.baseline.length, 1);
+  assert.equal(trial(t, [...captures.slice(0, 3), run(4, 550)]).status, 1);
+  assert.equal(trial(t, [...captures.slice(0, 3), captures[2]]).status, 2);
+  assert.equal(trial(t, captures.slice(1)).status, 2);
 });
