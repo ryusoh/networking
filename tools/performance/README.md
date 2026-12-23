@@ -29,6 +29,17 @@ Invoke [the perf skill](../../.agents/skills/perf/SKILL.md) with `/perf audit` f
 - `make performance-gate` fails on any material regression across all pages. Add both `PERF_PAGE=anki/graph/` and `PERF_METRIC=blocking` to also require material improvement there. Metrics are `lcp`, `fcp`, `load`, `blocking`, `cls` and `kb`.
 - Pin files with `BASELINE=/path/before.json CANDIDATE=/path/after.json`. The absolute change must exceed both 20% of baseline and the dashboard floor. A passing comparison alone cannot establish causality or visual parity. Both commands fail on incomplete or incompatible runs.
 
+### Compare a full trial
+
+Pass two baseline files followed by two candidate files in chronological order. Use the same checkout and data within each pair. Keep the report private because it includes file paths and checkout revisions.
+
+```sh
+node tools/performance/trial.mjs fund/terminal/ kb \
+  "$before1" "$before2" "$after1" "$after2" > "$PROFILE_OUTPUT/trial.json"
+```
+
+Each entry in `comparisons` uses the same rules as `make performance-gate`. The command exits 0 if all four pass, 1 if any fail, or 2 for invalid inputs. The `controls` section lists regressions between the two baselines and between the two candidates. Use these to investigate variation on unchanged pages. They never change a verdict.
+
 ### Agent input
 
 Use `make performance-brief` for the latest local capture, optionally with `CANDIDATE=/path/run.json`. The running dashboard serves the same schema for its displayed latest capture at [GET /api/performance](http://127.0.0.1:4123/api/performance). No browser automation is needed to read it. The endpoint returns HTTP 404 before the first run and 422 for invalid samples.
