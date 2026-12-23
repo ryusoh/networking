@@ -121,8 +121,9 @@ export function compare(base, current, target) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const { BASELINE, CANDIDATE, PERF_PAGE: page, PERF_METRIC: metric } = process.env;
+    const briefOnly = process.argv.includes('--brief');
     const files =
-      BASELINE && CANDIDATE
+      CANDIDATE && (briefOnly || BASELINE)
         ? []
         : readdirSync(runsDir)
             .filter((f) => f.endsWith('.json'))
@@ -132,7 +133,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       return JSON.parse(readFileSync(path || resolve(runsDir, name), 'utf8'));
     };
     const candidate = load(CANDIDATE, files.at(-1));
-    const result = process.argv.includes('--brief')
+    const result = briefOnly
       ? brief(candidate)
       : compare(load(BASELINE, files.at(-2)), candidate, page || metric ? { page, metric } : null);
     console.log(JSON.stringify(result, null, 2));

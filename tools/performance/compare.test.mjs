@@ -1,3 +1,8 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
+import { source } from './paths.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compare, brief } from './compare.mjs';
@@ -78,4 +83,16 @@ test('agent brief reports ranked evidence from the median visit without raw hist
   assert.equal(issue.script.path, '/js/chart.js');
   assert.equal(brief(run(2, 0)).issues.length, 0);
   assert.throws(() => brief({ pages: [] }));
+});
+
+test('explicit candidate brief requires no local history', (t) => {
+  const dir = mkdtempSync(resolve(tmpdir(), 'perf-brief-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const candidate = resolve(dir, 'saved.json');
+  const data = run(1, 900);
+  writeFileSync(candidate, JSON.stringify(data));
+  const stdout = execFileSync(process.execPath, [resolve(source, 'compare.mjs'), '--brief'], {
+    env: { ...process.env, BASELINE: '', CANDIDATE: candidate, PROFILE_OUTPUT: dir }
+  });
+  assert.deepEqual(JSON.parse(stdout), JSON.parse(JSON.stringify(brief(data))));
 });
