@@ -459,14 +459,7 @@
       cls: 'CLS',
       kb: 'Transfer'
     };
-    const budgets = {
-      lcp: 2500,
-      fcp: 1800,
-      load: 3000,
-      blocking: 200,
-      cls: 0.1,
-      kb: 2048
-    };
+    const { budgets, floor } = 'PERF_LIMITS';
     const keys = Object.keys(labels);
     const fmt = (v, k) =>
       v == null
@@ -547,14 +540,6 @@
     }
     function regression(p) {
       const before = previous(p);
-      const floor = {
-        lcp: 100,
-        fcp: 100,
-        load: 150,
-        blocking: 100,
-        cls: 0.02,
-        kb: 100
-      };
       return (
         before &&
         keys.filter(
