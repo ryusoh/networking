@@ -3,8 +3,22 @@ description: Propagate a tooling/gate improvement from this repo to the sibling 
 argument-hint: "[what to sync, e.g. 'the complexity gate' or 'depcheck']"
 ---
 
-Propagate an improvement from `~/dev/networking` to the sibling repos (verify
-against each repo's current `AGENTS.md` and `Makefile`, as details drift).
+## Select targets
+
+For a manual request, use the specified improvement and scope. For an automatic
+run, use the verified networking diff. Ignore incidental edits, generated
+copies, application features, data and research. Respect user scope and each
+repo's approval requirements. Never launch a second sync from an incoming one.
+
+Before reading other repositories, match the improvement to known stacks.
+All three targets share agent tooling. Fund has a dashboard and Python data
+pipeline, Anki has JS and Python addons, and ryusoh.github.io has a static JS
+site with Python tooling. Stop if no target fits.
+
+Read only matching profiles under `.agents/skills/sibling-repo-sync/references/`
+from the networking repo root (`fund.md`, `anki.md`, `ryusoh.github.io.md`).
+Check each candidate's current `AGENTS.md`, `Makefile` and relevant source.
+Skip equivalent implementations and targets without a concrete use.
 
 ## Shared sibling traits vs. fund-only quirks
 
@@ -31,52 +45,13 @@ against each repo's current `AGENTS.md` and `Makefile`, as details drift).
   `eslint.config.cjs`; `networking` — no md linter, `.prettierignore` covers
   `.agents/state/`. When adding a gate, prefer gitignore-aware targeting or an
   explicit ignore entry for `.agents/state/`.
-- This skill exists in all four repos with perspective flipped to the home
-  repo; sync improvements to this skill back to the other three copies.
-
-## Sibling repo profiles
-
-- **`~/dev/fund`** — static vanilla-JS/CSS dashboard + Python data pipeline;
-  Python tools live in `venv/bin/`. Default branch: **`main`**. CI gate:
-  `make precommit-fix` (runs `.pre-commit-config.yaml` hooks including eslint
-  `--max-warnings=0` and `design-md-lint` for `DESIGN.md`, plus JS/Python
-  tests; `make lint` includes `design-check`); `make verify` adds mypy, bandit,
-  and `sync-check` without the pre-commit hooks. 90% diff-coverage gate on
-  added executable lines. Commands sync via `scripts/sync_commands.py`.
-- **`~/dev/ryusoh.github.io`** — JS-only static site (plain `<script>`, no ES
-  modules, no Python data pipeline); Python tooling lives under
-  `tools/sync_commands.py` + `tools/__tests__/` (pytest via
-  `/Users/lz/dev/.venv`, wired into a pre-push hook `pytest -q || [ $? -eq 5 ]`,
-  unwired in Makefile; mypy hook targets `^scripts/|^tests/python/` which
-  matches nothing). Default branch: **`master`**. CI gate: `make precommit-fix`
-  (runs `.pre-commit-config.yaml` hooks with `--hook-stage manual` while CI runs
-  `pre-commit`, so local hooks need `stages: [pre-commit, manual]`; also runs
-  `sync-check`, `bot-pr-check`, Jest+coverage, and `git add -u` — use
-  `make gate`, which includes `design-check`, while iterating or with dirty
-  trees; `.pre-commit-config.yaml` includes `design-md-lint` for `DESIGN.md`).
-  `lint-js` uses `--max-warnings=0`; prettier runs via
-  `./scripts/run-npx.sh prettier` (which closes stdin on `exec npx` unless a
-  stdin flag is passed to avoid `npm@12` PTY stalls). `package-lock.json` is
-  authoritative (`pnpm-lock.yaml` drifts out-of-band). Its `ship` skill is a
-  single `master` flow (`make check` + `make test`, asks before push). No
-  screenshot/smoke/serve targets.
-- **`~/dev/anki`** — JS + Python Anki addons; no `.pre-commit-config.yaml`. CI
-  gate: `make precommit SKIP=1` (`fmt-check lint typecheck-js quality-py check
-sync-check thinking-check bot-pr-check`, with `lint` including `design-check`
-  inside `VERIFY_GATE`); `precommit-fix` with `YOLO=1`/`MSG=` runs `git add -A`.
-  Aliases via `package.json` `imports` (`#js/*`, `#ui/*`). Addon dirs are real
-  Python packages (`__init__.py` present — import-linter works). Has a generated
-  `data/` dir (`data/anki/`) and Conventional Commits. Jest runs only under
-  `review_heatmap/tests/`; scoped Python tests run from repo root (`conftest.py`
-  mocks `aqt`/`anki`) via `make test-py SUITE=<addon>/tests` or
-  `make test-addon ADDON=<dir>`; `xenon --max-average A` (`complexity-py`) scans
-  all of `$(PY_ALL)` excluding vendored dirs. `tests/test_docs_liquid_guard.py`
-  scans tracked `git ls-files "*.md"`, so check untracked `.md` files directly.
-  Durable guidance: `AGENTS.md`, `docs/lint-and-quality.md`, `docs/gotchas.md`.
+- For changes to this skill, adapt the source guidance to each applicable
+  target's perspective in the same run.
 
 ## Process
 
-Delegate one subagent per sibling repo to research, edit, and run scoped fast
+Delegate only to applicable siblings. Mark each assignment as an incoming sync
+with no further propagation. Use one subagent per target to research, edit and run scoped fast
 checks in parallel, **but serialize `npm install` / uncached `npx` calls
 (shared `~/.npm` cache lock) and the final full-repo CI-parity gate (one repo
 at a time) to avoid cache-lock hangs and CPU oversubscription on the shared
@@ -120,9 +95,9 @@ host**. When installing npm devDependencies, pass `--prefer-offline --no-audit
 
 ## After the sync & resilience
 
-- Update the sibling profiles above with any newly discovered drift; keep
+- Update the relevant reference files with any newly discovered drift; keep
   repo-specific docs inside each sibling repo.
 - Because each subagent is isolated to its own repo, if a provider error kills
   parallel workers mid-flight, resume each failed worker to audit `git status`
   / `git log` and continue. Any parallel work touching `~/dev/networking`
-  follows `AGENTS.md` #12 (shared checkout safety).
+  follows the shared checkout rules in `AGENTS.md`.
