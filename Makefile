@@ -179,7 +179,7 @@ build-nas-tools:
 	@gcc -O3 bin/fs_overdrive.c -o bin/fs_overdrive
 	@gcc -O3 bin/dist_build_client.c -o bin/dist_build_client
 
-# Local sibling-site profiling. Only the isolated export test runs in CI.
+# Local sibling-site profiling. CI runs isolated tests without sibling repositories.
 .PHONY: performance performance-run performance-check performance-test
 performance:
 	@node tools/performance/server.mjs
@@ -192,4 +192,15 @@ performance-check:
 	@node tools/performance/check.mjs
 
 performance-test:
-	@node --test tools/performance/export.test.mjs
+	@node --test tools/performance/*.test.mjs
+
+.PHONY: performance-compare performance-gate
+performance-compare:
+	@node tools/performance/compare.mjs
+
+performance-gate:
+	@node tools/performance/compare.mjs --gate
+
+.PHONY: performance-brief
+performance-brief:
+	@node tools/performance/compare.mjs --brief

@@ -25,7 +25,7 @@ test('export from a foreign working directory initializes storage and preserves 
     });
     const html = readFileSync(resolve(output, 'report.html'), 'utf8');
     assert.match(html, /data:font\/woff2;base64,dGVzdCBmb250/);
-    assert.doesNotMatch(html, /RUN_DATA|JET_FONT|SYNE_FONT|<\/script><script>/);
+    assert.doesNotMatch(html, /PERF_LIMITS|RUN_DATA|JET_FONT|SYNE_FONT|<\/script><script>/);
     return JSON.parse(JSON.parse(html.match(/const runs = JSON.parse\((.*)\);/)[1]));
   }
   assert.deepEqual(render(), []);

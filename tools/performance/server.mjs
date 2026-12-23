@@ -1,3 +1,4 @@
+import { brief, budgets, floors } from './compare.mjs';
 import { workspace, source, runsDir, report, ensureOutput } from './paths.mjs';
 import { resolve } from 'node:path';
 import http from 'node:http';
@@ -6,6 +7,7 @@ import { profile } from './profile.mjs';
 
 ensureOutput();
 let status = { busy: false };
+let latest;
 function render() {
   const runs = readdirSync(runsDir)
     .filter((s) => s.endsWith('.json'))
@@ -16,6 +18,7 @@ function render() {
   const font = (path) =>
     'data:font/woff2;base64,' + readFileSync(resolve(workspace, path)).toString('base64');
   const html = readFileSync(resolve(source, 'index.html'), 'utf8')
+    .replace("'PERF_LIMITS'", JSON.stringify({ budgets, floor: floors }))
     .replace('JET_FONT', font('fund/assets/fonts/webfonts/JetBrainsMono-Regular.woff2'))
     .replace('SYNE_FONT', font('ryusoh.github.io/assets/fonts/syne-latin.woff2'))
     .replace(/(["'])RUN_DATA\1/, () =>
@@ -23,6 +26,7 @@ function render() {
     );
   writeFileSync(report + '.tmp', html);
   renameSync(report + '.tmp', report);
+  latest = runs[0];
   return html;
 }
 let html = render();
@@ -56,6 +60,14 @@ if (!process.argv.includes('--export')) {
       res.setHeader('Cache-Control', 'no-store');
       if (req.url === '/')
         return res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8' }).end(html);
+      if (req.method === 'GET' && req.url === '/api/performance') {
+        res.setHeader('Content-Type', 'application/json');
+        try {
+          return res.end(JSON.stringify(brief(latest)));
+        } catch (e) {
+          return res.writeHead(latest ? 422 : 404).end(JSON.stringify({ error: e.message }));
+        }
+      }
       const local = req.method === 'POST' && req.headers.origin === 'http://' + host;
       if (req.url === '/run' && local) refresh();
       else if (local && /^\/schedule\/(0|1|6|24)$/.test(req.url))
