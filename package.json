@@ -10,6 +10,13 @@
     "test": "jest",
     "test:coverage": "jest --coverage"
   },
+  "overrides": {
+    "minimatch@10": "11.0.22",
+    "parse5": "8.1.1",
+    "typed-rest-client": {
+      "qs": "6.17.2"
+    }
+  },
   "devDependencies": {
     "@stryker-mutator/core": "^10.2.0",
     "@stryker-mutator/jest-runner": "^10.2.0",
