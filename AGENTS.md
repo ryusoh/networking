@@ -27,7 +27,8 @@ Makefiles, configs, and dependencies whenever the task calls for it.
   work and incoming syncs.
 - **Multi-step workflows:** Re-anchor from disk-backed state (`.agents/state/`
   via `tools/task_harness.py` or the governing findings doc) plus `git status`
-  and `git log` at commit boundaries and after compaction.
+  and `git log` at commit boundaries and after compaction. Follow the
+  [ledger checks](docs/gates.md#work-order-evidence) for retries and review.
 - **Disjoint edits & git safety:** Stage only files you own (`git add <file>`),
   leave foreign edits untouched, and get explicit user OK before destructive git
   commands (`git checkout -- <file>`, `git restore`, `git reset --hard`,

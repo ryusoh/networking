@@ -4,6 +4,35 @@ Implementation detail and day-one measurements for the repository's preventive
 gates. This used to live in `AGENTS.md`; the binding rules still live there —
 this doc is the reference for how each gate works and why it was wired.
 
+## Work order evidence
+
+Use one ledger per plan. Run these commands from the repository root.
+Replace the example paths, gate number, diagnostics and commit with the
+actual work order evidence.
+
+```sh
+ledger=.agents/state/retries.json
+python3 -m tools.task_harness --state-file "$ledger" init docs/research/retries.md
+python3 -m tools.task_harness --state-file "$ledger" render-worker-prompt 1
+python3 -m tools.task_harness --state-file "$ledger" record-failure 1 --expected "3 retries" --actual "4 retries" --attempt "checked counter"
+python3 -m tools.task_harness --state-file "$ledger" reconcile
+python3 -m tools.task_harness --state-file "$ledger" record-commit 1 "$(git rev-parse HEAD)"
+python3 -m tools.task_harness --state-file "$ledger" verify-all
+```
+
+Record only short, sanitized summaries after a failure. The worker sees
+previous attempts. Repeating an identical failure or reaching three failed
+attempts stops worker prompts for that order. Investigate before continuing.
+
+Use **Accept** for observable behavior, **Verify** for the check command
+and **Protected** for existing tracked acceptance tests that must remain
+unchanged. List files on one line separated by commas. Review any contract
+change in a new plan. Run checks and challenge claims with counterexamples
+before recording a commit. The ledger checks Git ancestry and whether the
+commit changed a scoped path. It cannot establish that the check passed.
+On resume, reconcile with the original document and Git history. Report
+untested behavior, assumptions, decisions and the costliest change to undo.
+
 ## Working across repositories
 
 Keep `ryusoh.github.io`, `fund`, `networking` and `anki` in one directory or

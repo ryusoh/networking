@@ -36,8 +36,11 @@ Replace or extend the doc's action-items section with:
    - `[skip]` — needs design judgment or new tests (two-line pointer only;
      routed to a stronger model)
 
+   Use a heading like `### Work Order 1: Handle empty input [low]`.
+   Existing `### WO-02 Title` headings also work.
    Each order specifies **File**, **Find** (exact unique anchor), **Change**,
-   **Verify** (scoped commands like `npx jest adblock/__tests__/<file>`,
+   **Accept** (observable outcome), **Protected** (existing acceptance
+   tests that must stay unchanged, if applicable), **Verify** (scoped commands like `npx jest adblock/__tests__/<file>`,
    `python3 -m pytest <package>/__tests__/<file> -q`, or
    `make -C nas_proxy test`), and a one-line guardrail for any verified trap
    (jsdom teardown hazards, tests shelling out to C binaries, privileged
