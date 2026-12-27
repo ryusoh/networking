@@ -13,6 +13,10 @@ mismatches rather than redesigning it.
 Invoking this skill (including via `/goal`) authorizes a local commit per
 verified work order. Pushing stays with the user.
 
+Follow the work order evidence section of `docs/gates.md`. Keep one
+explicit state file per plan. Preserve the original acceptance criteria,
+verification commands and protected tests.
+
 ## Per work order
 
 1. **Tags.** `[skip]` → record as skipped (routed to a stronger model).
@@ -24,26 +28,28 @@ verified work order. Pushing stays with the user.
    (`AGENTS.md` #2), leaving generated outputs (`coverage/`, `adblock/dist/`,
    `nas_proxy/out/`) untouched.
 4. **Verify.** Run the item's **Verify** commands plus the preamble's
-   format/lint commands. On failure, apply the item's fallback once if provided;
-   otherwise undo your own edits (confirming with `git diff <file>` that every
-   hunk is yours), record the failure, and move on.
+   format/lint commands. Try a counterexample for each acceptance criterion.
+   Use `record-failure` for check failures. Stop retrying an escalated order.
+   If the order has a fallback, try it once. If the check still fails,
+   inspect `git diff <file>`, undo only your own edits and move on.
 5. **Commit that item alone.** Stage only the files you changed
    (`git add <file>`), commit with a Conventional Commits subject
    (`type(scope): summary`, lower-case imperative, ≤ 72 chars, subproject
    scope) and the work-order number in the body. Leave earlier commits and the
-   remote untouched.
+   remote untouched. Use `record-commit` with the verified SHA.
 
 ## Final report
 
-List each work order as done (commit hash) / skipped (`[skip]`) / failed
-(anchor mismatch or red verification, with the failing command's output).
-Report only what you verified this run.
+Run `verify-all` and report done (commit hash), skipped (reason), failed or
+escalated orders separately. Include counterexample results, the hardest
+change to undo, untested behavior and any assumptions or decisions needing
+review. Keep credentials and raw diagnostic logs out of the report.
 
 ## Resume protocol
 
-After an interruption or compaction: inspect `git status --short`,
+After an interruption or compaction, inspect `git status --short`,
 `git log -n 5 --oneline`, and the state ledger
-(`python3 -m tools.task_harness status <task-id>`, or `.agents/state/<task>.json`
+(`python3 -m tools.task_harness --state-file .agents/state/<task>.json reconcile`
 and the governing doc) to locate the first work order without a commit. State
 its number, target file, and Verify command before calling tools.
 
