@@ -36,6 +36,8 @@ Makefiles, configs, and dependencies whenever the task calls for it.
 - **Branching & PRs:** Branch off `main` for PRs; push to `main` only when
   directed. For substantive review PRs publish [PR artifacts](docs/gates.md#pr-artifacts)
   after opening or updating the PR and refresh after checks and review.
+- [Automated Codex approvals](docs/gates.md#codex-review-approvals)
+  leave human sign-off and merge checks in force.
 
 ## Hard Invariants
 
