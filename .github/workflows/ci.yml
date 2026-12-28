@@ -87,3 +87,21 @@ jobs:
       - name: Run precommit (single source of truth)
         if: ${{ env.RUN_PRECOMMIT == 'true' }}
         run: make precommit
+
+      - name: Measure optional PR evidence
+        id: evidence
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          set -e
+          python3 -m coverage json -o coverage/python.json
+          metrics=$(python3 -m tools.artifact_metrics)
+          echo "metrics=$metrics" >> "$GITHUB_OUTPUT"
+          echo "$metrics" > "$RUNNER_TEMP/pr-metrics.txt"
+      - uses: actions/upload-artifact@v7
+        if: steps.evidence.outcome == 'success'
+        continue-on-error: true
+        with:
+          name: pr-metrics-v1-${{ github.event.number }}-${{ github.event.pull_request.base.sha }}-${{ github.run_attempt }}-${{ steps.evidence.outputs.metrics }}
+          path: ${{ runner.temp }}/pr-metrics.txt
+          retention-days: 30

@@ -46,7 +46,8 @@
     ],
     "coverageReporters": [
       "text",
-      "text-summary"
+      "text-summary",
+      "json-summary"
     ],
     "coverageThreshold": {
       "global": {
