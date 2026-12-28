@@ -155,6 +155,25 @@ done by an interactive agent explicitly directed to change
 build/lint config (non-negotiable #6 permits this explicitly requested build/lint
 change).
 
+## Codex review approvals
+
+When GitHub requires a review, the bot waits for that requirement to be met.
+The job withdraws its own approval if the head changes or the verified
+summary becomes missing, incomplete or blocking. It leaves human reviews
+and approvals from other workflows untouched.
+
+The [approval workflow](../.github/workflows/codex-approval.yml) runs
+`tools/codex_approval.py` from trusted `main` on Codex summary updates,
+a ten-minute schedule and manual dispatch. GitHub Actions must have permission
+to approve pull requests. Only ready PRs from this repository into `main`
+qualify. The job checks the Codex bot identity, the reviewed commit, any
+security review, active holds, outstanding reviews and unresolved threads
+before recording a formal approval on that commit.
+
+Protected files receive the same automated review. The job never merges a PR.
+Required human sign-off, status checks and the separate Dependabot workflow
+remain independent. A dismissed bot approval stays dismissed on that commit.
+
 ## Bot PR hygiene gate (`make bot-pr-check`)
 
 `make bot-pr-check` (wired into `make precommit` and `precommit-fix`) runs
