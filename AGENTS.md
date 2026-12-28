@@ -34,7 +34,8 @@ Makefiles, configs, and dependencies whenever the task calls for it.
   commands (`git checkout -- <file>`, `git restore`, `git reset --hard`,
   `git clean`, `git stash`, `--no-verify`).
 - **Branching & PRs:** Branch off `main` for PRs; push to `main` only when
-  directed.
+  directed. For substantive review PRs publish [PR artifacts](docs/gates.md#pr-artifacts)
+  after opening or updating the PR and refresh after checks and review.
 
 ## Hard Invariants
 
