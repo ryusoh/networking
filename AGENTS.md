@@ -34,8 +34,8 @@ Makefiles, configs, and dependencies whenever the task calls for it.
   commands (`git checkout -- <file>`, `git restore`, `git reset --hard`,
   `git clean`, `git stash`, `--no-verify`).
 - **Branching & PRs:** Branch off `main` for PRs; push to `main` only when
-  directed. For substantive review PRs publish [PR artifacts](docs/gates.md#pr-artifacts)
-  after opening or updating the PR and refresh after checks and review.
+  directed. GitHub publishes [PR artifacts](docs/gates.md#pr-artifacts)
+  automatically. Check their revision and supplement only when useful.
 - [Automated Codex approvals](docs/gates.md#codex-review-approvals)
   leave human sign-off and merge checks in force.
 

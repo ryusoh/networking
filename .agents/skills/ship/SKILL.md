@@ -57,9 +57,9 @@ When the change ships as a PR (branch off `main` per AGENTS.md):
    Title is a Conventional Commit subject ≤ 72 chars (squash merges use it
    verbatim); the body carries what & why, the subproject, verification
    commands with pasted results, and the live/hardware verdict.
-   For substantive PRs run `python3 tools/pr_artifacts.py <N> <SHA>` per
-   `docs/gates.md`. Include approved evidence and refresh on new heads,
-   check completion and review. Keep Chrome and hardware draft rules intact.
+   Check automatic PR artifacts against the verified head. For supplemental
+   evidence only, follow `docs/gates.md`. Keep Chrome and hardware draft rules
+   intact even when the synthetic popup comparison looks correct.
 2. Wait for green with `gh pr checks <N> --repo ryusoh/networking --watch`
    (exits non-zero on failure; background it for long suites). Never parse
    the checks table yourself — check names contain spaces (e.g.

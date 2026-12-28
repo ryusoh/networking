@@ -35,11 +35,34 @@ untested behavior, assumptions, decisions and the costliest change to undo.
 
 ## PR artifacts
 
-For substantive PRs the coordinator runs
-`python3 tools/pr_artifacts.py PR SHA --evidence DIR` after opening
-or updating the PR and again when checks or independent review finish.
+The [publisher](../.github/workflows/pr-artifacts.yml) refreshes open
+same-repository PRs after CI and review events, on a half-hour schedule
+and when dispatched manually. A push to main also refreshes the PR merged
+at that commit. Each report identifies the base and head revisions. Check
+both before relying on a report. Unchanged reports are skipped.
+
+- Verification shows check counts and overall line coverage for the Jest
+  and Python suites when CI has completed successfully. The Python figure
+  covers the packages configured in `make test-py`.
+- Architecture groups changed files by component. Review counts GitHub
+  submissions and summarizes Codex status for the reported head.
+- Extension changes include a synthetic dark popup palette comparing three
+  hex colors from base and head when available. Check the real controls
+  in Chrome and retain the live and hardware review requirements.
+
+The writer runs trusted main code with only pull-request write access.
+It reads bounded coverage numbers from CI artifact names for the matching
+PR, base, head and run attempt. It never downloads CI archives or executes
+PR files. The review signal job has no token permissions or checkout.
+Treat reports as untrusted evidence. Missing reports and publication errors
+leave approvals, merge checks and deployment unchanged.
+
+### Optional supplemental evidence
+
+For additional local measurements or approved recordings, run
+`python3 tools/pr_artifacts.py PR SHA --evidence DIR` on an open PR.
 Use the full verified head SHA. Run from a trusted checkout at that commit.
-Skip trivial PRs. Enable Pull Request Artifacts in GitHub Feature preview
+Enable Pull Request Artifacts in GitHub Feature preview
 and install `gh extension install github/gh-pr-artifact` once.
 Omit `--evidence DIR` for GitHub check counts alone. Add `--preview` to
 validate and print Markdown locally before uploading. Inspect the Artifacts
