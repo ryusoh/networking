@@ -14,6 +14,7 @@ scripts in `bin/`. For the underlying 2026-07-28 investigation and TCP-over-TCP
 | System proxy / TUN shows connected, `curl` fails with 503 or `SSL_ERROR_SYSCALL` | `bin/vpn-proxy-check`             | Run `bin/vpn-proxy-check --fix`                                    |
 | Ping and DNS work, HTTPS/TLS handshakes hang or drop large packets               | `bin/vpn-mtu-check`               | Run `bin/vpn-mtu-check --fix`                                      |
 | Cannot tell whether failure is DNS, proxy path, rule/node, or remote host        | `bin/proxy_path_diag.py <host>`   | Follow verdict (`dns` / `proxy-path` / `rule-or-node` / `host-up`) |
+| Mail can receive but sending times out, even when TCP connects                   | `bin/smtp_path_diag.py <host>`    | Compare SMTP over TLS before changing nodes                        |
 | Flipping proxy nodes in UI until a blocked host answers                          | `bin/proxy_watch.py <host>`       | Watch per-poll status lines until exit 0                           |
 | App/installer update loops forever ("installing updates") while proxy/TUN active | `bin/resumable_fetch.py`          | Pre-fetch the stalled asset with resume, then relaunch the app     |
 | thinkorswim stuck on "installing updates" after a proxy drop                     | `bin/tos-launch`                  | Probe the path; starts with `skip_update` when it is dead          |
@@ -105,6 +106,39 @@ python3 bin/proxy_path_diag.py <host> [extra_https_url ...]
 ```
 
 Exit codes: `0` host reachable, `1` unreachable, `2` usage error.
+
+### `bin/smtp_path_diag.py`
+
+A fake-IP tunnel can accept TCP while the remote SMTP greeting or TLS
+handshake stalls. Test the sending protocol before changing credentials or
+switching nodes. The probe uses curl with certificate verification, implicit
+TLS on 465 and mandatory STARTTLS on 587. It sends `NOOP` without logging in
+or submitting mail. A successful check requires an encrypted SMTP 250 reply.
+
+```bash
+python3 bin/smtp_path_diag.py smtp.gmail.com
+python3 bin/smtp_path_diag.py smtp.gmail.com --compare en0
+```
+
+- `system` uses the hostname and normal socket routing, including any TUN.
+  SMTP probes ignore curl configuration and environment proxies. A nonzero
+  `tcp` time with `tls=0` means TCP connected but TLS never completed. A
+  `(fake-ip)` peer identifies the local tunnel. Its outbound policy can
+  still be either DIRECT or PROXY.
+- `--compare` also queries Google DNS over HTTPS and tests one public address
+  per available family. Each pair keeps the same IP, port and TLS hostname.
+  `pinned` uses normal routing to that IP, which can match different rules
+  from the hostname. The interface row binds to the named interface. Use a
+  physical interface only when direct connections outside the VPN are wanted.
+- If the interface succeeds and the normal path fails repeatedly, check the
+  active routing rule. For Shadowrocket, a reversible local module with
+  `DOMAIN,smtp.gmail.com,DIRECT` under `[Rule]` limits the exception to that
+  hostname. Verify the match in Test Rules, then repeat the **system** probe.
+  DNS answers rotate, so keep the rule hostname-based and recheck intermittent
+  failures. Authentication and delivery remain untested.
+
+Exit codes: `0` both system probes passed, `1` either failed, `2` usage error.
+Comparison results never override the system result.
 
 ### `bin/proxy_watch.py`
 

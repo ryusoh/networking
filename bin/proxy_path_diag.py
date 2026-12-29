@@ -94,15 +94,16 @@ def resolve_system(host):
     return sorted({info[4][0] for info in infos}), None
 
 
-def resolve_doh(host, timeout=8):
-    """Ground-truth A records from dns.google (JSON API)."""
-    url = "https://dns.google/resolve?name=%s&type=A" % host
+def resolve_doh(host, timeout=8, *, ipv6=False):
+    """Look up A or AAAA records via dns.google (JSON API)."""
+    kind, number = ("AAAA", 28) if ipv6 else ("A", 1)
+    url = "https://dns.google/resolve?name=%s&type=%s" % (host, kind)
     try:
         with urlopen(url, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except Exception as exc:  # the network stack here is the thing under test
         return [], str(exc)
-    addrs = [a["data"] for a in data.get("Answer", []) if a.get("type") == 1]
+    addrs = [a["data"] for a in data.get("Answer", []) if a.get("type") == number]
     return addrs, None
 
 
